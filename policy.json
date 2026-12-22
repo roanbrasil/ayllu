@@ -1,0 +1,5 @@
+{
+  "claude": {"routine":"haiku","standard":"sonnet","advanced":"opus"},
+  "gemini": {"routine":"flash","standard":"flash","advanced":"pro"},
+  "codex": {"routine":"gpt-6-luna","standard":"gpt-6-sol","advanced":"gpt-6-astra"}
+}

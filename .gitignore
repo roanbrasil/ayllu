@@ -1,0 +1,11 @@
+.deps/
+.venv/
+__pycache__/
+*.log
+.env
+.sinew
+sinew/target/
+.state/
+.codex/
+.gemini/
+.mcp.json

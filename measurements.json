@@ -1,0 +1,98 @@
+[
+  {
+    "broker": "chaski",
+    "engine": "langchain",
+    "usage": [
+      {
+        "model": "qwen3:4b-instruct-2507-q4_K_M",
+        "inputs": 119,
+        "outputs": 16,
+        "source": "langchain",
+        "ms": 623,
+        "agent": "local",
+        "thread": "general"
+      },
+      {
+        "model": "qwen3:4b-instruct-2507-q4_K_M",
+        "inputs": 100,
+        "outputs": 33,
+        "source": "langchain",
+        "ms": 745,
+        "agent": "local",
+        "thread": "general"
+      }
+    ]
+  },
+  {
+    "broker": "chaski",
+    "engine": "sinew",
+    "usage": [
+      {
+        "model": "qwen3:4b-instruct-2507-q4_K_M",
+        "inputs": 119,
+        "outputs": 16,
+        "source": "sinew",
+        "ms": 136,
+        "agent": "local",
+        "thread": "general"
+      },
+      {
+        "model": "qwen3:4b-instruct-2507-q4_K_M",
+        "inputs": 100,
+        "outputs": 41,
+        "source": "sinew",
+        "ms": 285,
+        "agent": "local",
+        "thread": "general"
+      }
+    ]
+  },
+  {
+    "broker": "kafka",
+    "engine": "langchain",
+    "usage": [
+      {
+        "model": "qwen3:4b-instruct-2507-q4_K_M",
+        "inputs": 119,
+        "outputs": 16,
+        "source": "langchain",
+        "ms": 783,
+        "agent": "local",
+        "thread": "general"
+      },
+      {
+        "model": "qwen3:4b-instruct-2507-q4_K_M",
+        "inputs": 100,
+        "outputs": 33,
+        "source": "langchain",
+        "ms": 1004,
+        "agent": "local",
+        "thread": "general"
+      }
+    ]
+  },
+  {
+    "broker": "kafka",
+    "engine": "sinew",
+    "usage": [
+      {
+        "model": "qwen3:4b-instruct-2507-q4_K_M",
+        "inputs": 119,
+        "outputs": 16,
+        "source": "sinew",
+        "ms": 118,
+        "agent": "local",
+        "thread": "general"
+      },
+      {
+        "model": "qwen3:4b-instruct-2507-q4_K_M",
+        "inputs": 100,
+        "outputs": 37,
+        "source": "sinew",
+        "ms": 260,
+        "agent": "local",
+        "thread": "general"
+      }
+    ]
+  }
+]

@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ayllu · Team activity</title><link rel="icon" href="/logo">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5fb;color:#201942;font:15px system-ui}header{display:flex;align-items:center;gap:14px;background:white;border-bottom:1px solid #dddfee;padding:16px 6%}img{width:46px}strong{font-size:26px;letter-spacing:-1px}small,#status{color:#606382;font:13px monospace}#status{margin-left:auto}main{max-width:1150px;margin:auto;padding:40px 5%}h1{font-size:38px;letter-spacing:-1.7px;margin:8px 0 24px}section,article{background:white;border:1px solid #e0dfed;border-radius:18px;padding:24px}article{background:#241064;color:white;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}article b{font-size:32px;color:#48edd0}h2{font-size:18px;margin:0 0 18px}.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:18px;margin:20px 0}p{line-height:1.5;overflow-wrap:anywhere;margin:6px 0 18px;white-space:pre-wrap}li{list-style:none;border-top:1px solid #eeedf4;padding:14px 0}li b{color:#463299}li small{display:block;margin:5px 0}footer{color:#656286}a{color:inherit}@media(max-width:780px){.grid{display:block}section{margin:14px 0}h1{font-size:30px}}
+</style>
+<header><img alt="" src="/logo"><strong>Ayllu</strong><span id="status">Connecting</span></header>
+<main><small id="room"></small><h1>Team activity</h1>
+<article><div>Recorded tokens<br><b id="total">—</b></div><div id="split"></div><div id="model"></div></article>
+<div class="grid"><section><h2>Discussion & assignments</h2><div id="feed"></div></section><section><h2>Usage by participant</h2><div id="stats"></div><small>Only reported turns are counted. Local calls include coordination and summaries.</small></section></div>
+<footer>Developed by <a href="https://daath.ai">daath.ai</a></footer></main>
+<script>
+const el=id=>document.getElementById(id)
+function line(box,title,detail,body){
+ const row=document.createElement('li')
+ for(const [tag,text] of [['b',title],['small',detail],['p',body]]){
+ const node=document.createElement(tag);node.textContent=text;row.append(node)}
+ el(box).append(row)
+}
+async function refresh(){
+ try{
+ const data=await (await fetch('/state')).json()
+ const sum=(rows,k)=>rows.reduce((s,r)=>s+(r[k]??0),0)
+ const i=sum(data.usage,'inputs'),o=sum(data.usage,'outputs')
+ el('status').textContent='● Connected · '+data.backend
+ el('room').textContent=data.room+' / '+data.engine
+ el('total').textContent=data.usage.length?(i+o).toLocaleString():'—'
+ el('split').textContent=data.usage.length?i+' input  /  '+o+' output':'No usage reported'
+ el('model').textContent=data.model
+ el('feed').textContent=data.events.length?'':'Waiting for the first message. Ask your CLI to use Ayllu to start a discussion.'
+ for(const e of data.events.reverse()){
+ let text=e.text
+ if(e.kind==='assignment'){const x=JSON.parse(text);text=x.model+' · '+x.task}
+ line('feed',e.agent+' → '+e.target+' · '+e.kind,e.thread+' / '+new Date(e.timestamp*1000).toLocaleTimeString(),text)}
+ el('stats').replaceChildren()
+ for(const a of ['local','codex','claude','gemini']){
+ const rows=data.usage.filter(x=>x.agent===a)
+ line('stats',a,rows.length?rows.length+' calls · '+[...new Set(rows.map(x=>x.model))].join(', '):'No data',rows.length?sum(rows,'inputs')+' input / '+sum(rows,'outputs')+' output':'')}
+ }catch{el('status').textContent='Disconnected · retrying'}
+ setTimeout(refresh,4000)}
+refresh()
+</script></html>

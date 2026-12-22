@@ -1,0 +1,10 @@
+[package]
+name="ayllu-sinew"
+version="0.1.0"
+edition="2021"
+[dependencies]
+sinew-core={path="../.sinew/crates/sinew-core",default-features=false}
+tokio={version="1",features=["macros","rt-multi-thread"]}
+serde_json="1"
+[profile.dev]
+debug=0
