@@ -1,9 +1,12 @@
 import json
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import Mock
 
 from market import exchange, run
+from recovery import Journal
 
 CONFIG = {
     "agents": {
@@ -21,6 +24,9 @@ TASK = {
 
 class MarketTests(unittest.TestCase):
     def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.journal = Journal("test", Path(tmp.name))
         self.team = Mock()
         self.team.history.return_value = []
         self.db = Mock()
@@ -32,7 +38,7 @@ class MarketTests(unittest.TestCase):
             self.requests.append((cmd[0], msg))
             return handler(cmd[0], msg)
 
-        return run(self.team, CONFIG, TASK, adapter, self.db)
+        return run(self.team, CONFIG, TASK, adapter, self.db, self.journal)
 
     def test_failover(self):
         def reply(agent, msg):

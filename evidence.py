@@ -14,12 +14,20 @@ class Evidence:
                 scope TEXT, run TEXT, kind TEXT, agent TEXT, model TEXT,
                 passed INTEGER, tokens INTEGER, PRIMARY KEY(scope,run))""")
 
-    def save(self, run, kind, agent, model, passed, tokens):
+    def save(self, run, kind, agent, model, passed, tokens, *, replay=False):
         if type(passed) is not bool or (
             tokens is not None and (type(tokens) is not int or tokens < 0)
         ):
             raise ValueError("Invalid verdict or measurement")
         with closing(sqlite3.connect(self.path)) as db:
+            if replay:
+                db.execute("BEGIN IMMEDIATE")
+                row = db.execute(
+                    "SELECT kind,agent,model,passed,tokens FROM results WHERE scope=? AND run=?",
+                    (self.scope, run),
+                ).fetchone()
+                if row == (kind, agent, model, int(passed), tokens):
+                    return
             db.execute(
                 "INSERT INTO results VALUES(?,?,?,?,?,?,?)",
                 (self.scope, run, kind, agent, model, int(passed), tokens),

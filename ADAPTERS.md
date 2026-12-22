@@ -35,7 +35,28 @@ Create a task kind for each acceptance contract. Add it to an agent's skills to 
 
 The manager waits for all bids or per-process timeouts. It scores each bidder using (two times confidence plus verified passes) divided by (two plus attempts). Ties use the agent ID. Scores are local to a broker, room, task kind and agent ID. Use a new ID after changing a worker substantially.
 
-A worker failure or negative verdict permits one retry with the next highest bidder. Verifier failure stops the round without penalizing the worker. Reviews are advisory. A failed reviewer cannot approve or veto a contract. Use this flow for proposals or idempotent actions only. A timeout cannot roll back an external side effect. The live manager does not resume an interrupted round after a host crash.
+A worker failure or negative verdict permits one retry with the next highest bidder. Verifier failure stops the round without penalizing the worker. Reviews are advisory. A failed reviewer cannot approve or veto a contract. Use this flow for proposals or idempotent actions only. A timeout cannot roll back an external side effect. After a restart, recover the original contract by ID from the local journal.
+
+## Resume an interrupted contract
+
+Run these commands on the original host from the same project directory. Match the original broker, room and adapter configuration. For Kafka include `--broker kafka`. Replace JOB_ID with the ID in the pending list.
+
+```sh
+.venv/bin/python market.py examples/team.json --pending
+.venv/bin/python market.py examples/team.json --resume JOB_ID
+```
+
+With a market-enabled MCP server, ask “Use pending_contracts to list unfinished work. Resume JOB_ID with resume_contract.” An active coordinator holds a local file lock. A second coordinator cannot resume that contract while the lock is held.
+
+- **Paused** means verification did not return a valid decision. Restore the configured verifier and resume. Ayllu reuses the saved delivery.
+- **Executing** can mean the worker is still active or the coordinator lost contact before saving its reply. Check the worker and any external side effects first. When you have the original artifact, use `--resume JOB_ID --recover AGENT ARTIFACT_FILE` to supply it for review and verification. This option is CLI-only. Without the artifact, leave the job unresolved until you reconcile it.
+- **Closed** jobs disappear from the pending list. Resuming a closed ID returns the stored result. Starting a new task creates a different contract.
+
+The local SQLite journal at `.state/contracts.db` retains task payloads, replies, retrieved notes and results in plaintext. Protect the directory, retain it across restarts and keep sensitive data out of examples. Older contracts created before journaling have no recovery record. The configuration check covers JSON settings only. Keep adapter binaries and working directories consistent across restarts.
+
+An interruption before bid ranking can repeat bids. A crash during publication can duplicate a broker event. The SQLite write and broker acknowledgment are separate. Reviewers and verifiers should tolerate retries. File locking is local to one host.
+
+Run `.venv/bin/python examples/restart.py` with both brokers and the example workers ready. The test kills a coordinator during verification, resumes twice in new processes and asserts a single worker execution, review and verdict per broker.
 
 ## Shared notes and model review
 

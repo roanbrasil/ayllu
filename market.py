@@ -15,6 +15,7 @@ from pathlib import Path
 import httpx
 
 from evidence import Evidence
+from recovery import Journal, RecoveryRequired
 from team import Team
 
 
@@ -95,7 +96,7 @@ def exchange(command, request, timeout):
     return reply
 
 
-def run(team, config, task, invoke=exchange, store=None):
+def run(team, config, task, invoke=exchange, store=None, journal=None):
     kind = task["kind"]
     if not re.fullmatch(r"[a-z][a-z0-9_.-]{0,63}", kind):
         raise ValueError("Invalid task type")
@@ -106,84 +107,167 @@ def run(team, config, task, invoke=exchange, store=None):
     ):
         raise ValueError("Invalid announcement")
     contract = "job-" + uuid.uuid4().hex
+    journal = journal or Journal(team.key)
+    with journal.open(contract, config, task) as checkpoint:
+        return _round(team, config, checkpoint, invoke, store)
+
+
+def resume(
+    team, config, contract, invoke=exchange, store=None, journal=None, recovered=None
+):
+    journal = journal or Journal(team.key)
+    with journal.open(contract, config) as checkpoint:
+        if recovered:
+            agent, artifact = recovered
+            if not artifact.strip() or len(artifact) > 12000:
+                raise ValueError("Invalid recovered artifact")
+            checkpoint.settle(agent, {"reply": {"artifact": artifact}})
+        if "result" in checkpoint.data:
+            return checkpoint.data["result"]
+        if checkpoint.data.get("inflight"):
+            raise RecoveryRequired(
+                "Reconcile the outstanding execution for " + checkpoint.data["inflight"]
+            )
+        team.bus.send("manager", "Resuming from local checkpoint", "resumed", contract)
+        return _round(team, config, checkpoint, invoke, store)
+
+
+def _round(team, config, cp, invoke, store):
+    task = cp.data["task"]
+    contract = cp.job
+    kind, description, acceptance = task["kind"], task["goal"], task["acceptance"]
     agents = config["agents"]
     verifier = config["verifier"]
     timeout = config.get("timeout", 30)
     store = store or Evidence(team.key + ":market")
     records = {r["agent"]: r for r in store.scores(kind)}
 
+    attempt = 0
+
     def emit(stage, text, agent="manager"):
-        team.bus.send(agent, text, stage, contract)
+        cp.once(
+            f"event:{attempt}:{stage}:{agent}",
+            lambda: team.bus.send(agent, text, stage, contract) and True,
+        )
 
     def request(command, stage, actor, **data):
-        reply = invoke(
-            command,
-            dict(
-                version=1, id=uuid.uuid4().hex, contract=contract, stage=stage, **data
-            ),
-            timeout,
-        )
+        def call():
+            return invoke(
+                command,
+                dict(
+                    version=1,
+                    id=uuid.uuid4().hex,
+                    contract=contract,
+                    stage=stage,
+                    **data,
+                ),
+                timeout,
+            )
+
+        if stage == "execute":
+            reply = cp.execute(actor, call)
+        elif stage == "review":
+            reply = cp.once(f"review:{attempt}:{actor}", call)
+        elif stage == "verify":
+            reply = cp.data.get(f"verified:{attempt}")
+            if reply is None:
+                reply = call()
+                if type(reply.get("passed")) is bool:
+                    cp.save("verified", **{f"verified:{attempt}": reply})
+        else:
+            reply = call()
         usage = reply.get("usage")
         if usage is not None:
-            if not isinstance(usage, dict) or not isinstance(usage.get("model"), str):
-                raise ValueError("Invalid usage")
-            team.record(
-                actor,
-                usage["model"],
-                usage.get("inputs"),
-                usage.get("outputs"),
-                contract,
-                "adapter",
-            )
+            if (
+                not isinstance(usage, dict)
+                or not isinstance(usage.get("model"), str)
+                or any(
+                    n is not None and (type(n) is not int or n < 0)
+                    for n in (usage.get("inputs"), usage.get("outputs"))
+                )
+            ):
+                emit("usage_missing", "Invalid adapter usage", actor)
+                return reply
+            try:
+                cp.once(
+                    f"usage:{attempt}:{stage}:{actor}",
+                    lambda: (
+                        team.record(
+                            actor,
+                            usage["model"],
+                            usage.get("inputs"),
+                            usage.get("outputs"),
+                            contract,
+                            "adapter",
+                        )
+                        and True
+                    ),
+                )
+            except (ValueError, OSError) as err:
+                raise RecoveryRequired(
+                    "Usage publication interrupted. Resume the contract."
+                ) from err
         return reply
 
     def finish(status, worker=None, artifact=None):
-        emit("closed", status)
-        return {
+        result = {
             "contract": contract,
             "status": status,
             "worker": worker,
             "artifact": artifact,
         }
 
+        if status == "verification_unavailable":
+            emit("paused", status)
+            cp.save("paused")
+        else:
+            emit("closed", status)
+            cp.save("closed", result=result)
+        return result
+
     abstract = {"kind": kind, "goal": description, "acceptance": acceptance}
     emit("announcement", description)
     candidates = {a: v for a, v in agents.items() if kind in v["skills"]}
     if not candidates:
         return finish("ineligible")
-    memory = recall(team, description)
+    memory = cp.once("memory", lambda: recall(team, description))
     if memory:
         emit("recall", f"Retrieved {len(memory)} notes via {memory[0]['method']}")
-    bids = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        jobs = {
-            pool.submit(request, v["command"], "bid", a, **abstract): a
-            for a, v in candidates.items()
-        }
-        for job in concurrent.futures.as_completed(jobs):
-            agent = jobs[job]
-            try:
-                result = job.result()
-                if result.get("decision") in ("busy", "ineligible", "low_ranking"):
-                    emit("refusal", result["decision"], agent)
+    if "bids" in cp.data:
+        bids = cp.data["bids"]
+    else:
+        bids = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            jobs = {
+                pool.submit(request, v["command"], "bid", a, **abstract): a
+                for a, v in candidates.items()
+            }
+            for job in concurrent.futures.as_completed(jobs):
+                agent = jobs[job]
+                try:
+                    result = job.result()
+                    if result.get("decision") in ("busy", "ineligible", "low_ranking"):
+                        emit("refusal", result["decision"], agent)
+                        continue
+                    p = result.get("confidence")
+                    if (
+                        result.get("decision") != "bid"
+                        or type(p) not in (float, int)
+                        or not 0 <= p <= 1
+                    ):
+                        raise ValueError("Invalid proposal")
+                except (ValueError, OSError):
+                    emit("refusal", "Invalid or late response", agent)
                     continue
-                p = result.get("confidence")
-                if (
-                    result.get("decision") != "bid"
-                    or type(p) not in (float, int)
-                    or not 0 <= p <= 1
-                ):
-                    raise ValueError("Invalid proposal")
-            except (ValueError, OSError):
-                emit("refusal", "Invalid or late response", agent)
-                continue
-            h = records.get(agent, {})
-            score = (2 * p + h.get("passed", 0)) / (2 + h.get("attempts", 0))
-            bids.append((-score, agent))
-            emit("bid", f"Confidence {p:.2f} · score {score:.3f}", agent)
+                h = records.get(agent, {})
+                score = (2 * p + h.get("passed", 0)) / (2 + h.get("attempts", 0))
+                bids.append((-score, agent))
+                emit("bid", f"Confidence {p:.2f} · score {score:.3f}", agent)
+        cp.save("ranked", bids=bids)
     if not bids:
         return finish("no_bids")
     for index, (_, agent) in enumerate(sorted(bids)[:2]):
+        attempt = index + 1
         emit("reaward" if index else "award", agent)
         try:
             answer = request(
@@ -203,7 +287,9 @@ def run(team, config, task, invoke=exchange, store=None):
                 raise ValueError("Invalid artifact")
         except (ValueError, KeyError, OSError) as err:
             emit("worker_failed", type(err).__name__, agent)
-            store.save(contract + ":" + agent, kind, agent, "adapter", False, None)
+            store.save(
+                contract + ":" + agent, kind, agent, "adapter", False, None, replay=True
+            )
             continue
         emit("artifact", artifact, agent)
         for reviewer, spec in agents.items():
@@ -233,7 +319,9 @@ def run(team, config, task, invoke=exchange, store=None):
                 raise ValueError("Expected boolean verdict")
         except (KeyError, ValueError, OSError):
             return finish("verification_unavailable", agent)
-        store.save(contract + ":" + agent, kind, agent, "adapter", passed, None)
+        store.save(
+            contract + ":" + agent, kind, agent, "adapter", passed, None, replay=True
+        )
         emit("verdict", "Passed" if passed else "Rejected", "verifier")
         if passed:
             emit(
@@ -247,17 +335,37 @@ def run(team, config, task, invoke=exchange, store=None):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("config", type=Path)
-    p.add_argument("task", type=Path)
+    p.add_argument("task", type=Path, nargs="?")
+    p.add_argument("--resume")
+    p.add_argument("--pending", action="store_true")
+    p.add_argument("--recover", nargs=2, metavar=("AGENT", "ARTIFACT_FILE"))
     p.add_argument("--broker", choices=["chaski", "kafka"], default="chaski")
     p.add_argument("--room", default="studio")
-    args = p.parse_args()
-    result = run(
-        Team(args.broker, args.room, "langchain"),
-        json.loads(args.config.read_text()),
-        json.load(sys.stdin)
-        if str(args.task) == "-"
-        else json.loads(args.task.read_text()),
-    )
+    args = p.parse_intermixed_args()
+    team = Team(args.broker, args.room, "langchain")
+    config = json.loads(args.config.read_text())
+    if sum(map(bool, [args.task, args.resume, args.pending])) != 1 or (
+        args.recover and not args.resume
+    ):
+        p.error("Choose a task, --pending or --resume. Recovery requires --resume.")
+    if args.pending:
+        print(json.dumps(Journal(team.key).pending()))
+        return 0
+    if args.resume:
+        recovered = (
+            (args.recover[0], Path(args.recover[1]).read_text())
+            if args.recover
+            else None
+        )
+        result = resume(team, config, args.resume, recovered=recovered)
+    else:
+        result = run(
+            team,
+            config,
+            json.load(sys.stdin)
+            if str(args.task) == "-"
+            else json.loads(args.task.read_text()),
+        )
     print(json.dumps(result, ensure_ascii=False))
     return int(result["status"] != "accepted")
 

@@ -122,6 +122,20 @@ if args.market:
             {"kind": kind, "goal": goal, "acceptance": acceptance, "payload": payload},
         )
 
+    @server.tool()
+    def pending_contracts() -> list[dict[str, Any]]:
+        """List unfinished local contracts for this broker and room, including active jobs."""
+        from recovery import Journal
+
+        return Journal(team.key).pending()
+
+    @server.tool()
+    def resume_contract(contract_id: str) -> dict[str, Any]:
+        """Resume a known contract under the configured policy. May invoke adapters."""
+        from market import resume
+
+        return resume(team, config, contract_id)
+
 
 @server.prompt()
 def collaborate(goal: str) -> str:

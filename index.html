@@ -55,6 +55,8 @@ function render(snapshot){
      if(['announcement','artifact','memory','recall'].includes(e.kind))continue
      const chip=document.createElement('span')
      chip.textContent=['bid','review','refusal','worker_failed'].includes(e.kind)?e.agent+' · '+e.kind:e.kind+' · '+e.text
+     if(e.kind==='paused')chip.className='bad'
+     if(e.kind==='resumed')chip.className='ok'
      chip.title=e.text
      if(e.kind==='closed'||e.kind==='verdict')chip.className=['Passed','accepted'].includes(e.text)?'ok':'bad'
      flow.append(chip)
