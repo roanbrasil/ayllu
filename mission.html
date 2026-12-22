@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ayllu · Mission Control</title><link rel="icon" href="/logo">
+<style>
+:root{--ink:#1b2038;--dim:#616981;--line:#e1e4ee;--purple:#5739c6;--paper:#f5f6fa;--mint:#28ebc5}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "Avenir Next","Segoe UI",sans-serif}
+button,select,input{font:inherit;color:inherit}button,select{cursor:pointer}a{color:inherit;text-decoration:none}
+header{background:#171332;color:white}nav,main,.hero,footer{max-width:1300px;margin:auto;padding:0 4vw}nav,.brand,nav div,.hero,.section,.controls{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+nav{min-height:78px;justify-content:space-between}nav div{gap:28px}nav a{color:#cdcde5}nav a:hover{color:var(--mint)}
+.brand{font-size:25px;letter-spacing:-1px;font-weight:750;color:white;gap:9px}.brand img{width:43px;padding:4px;background:white;border-radius:13px}
+.hero{justify-content:space-between;padding-top:36px;padding-bottom:68px;position:relative}
+header{background:radial-gradient(ellipse at 82% 100%,#402b88,transparent 46%),#191536}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(31px,4vw,48px);font-weight:620;letter-spacing:-1.9px}h2{font-size:21px;letter-spacing:-.55px}
+small,.tag,.mono,time{font:12px/1.5 "SFMono-Regular",Consolas,monospace;overflow-wrap:anywhere}.tag{text-transform:uppercase;letter-spacing:1.6px;color:#8ffae6}
+#status{color:var(--mint)}#status.off{color:#ffb195}
+main{margin-top:-38px;position:relative}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+section,.stat{border:1px solid var(--line);background:white;border-radius:17px;box-shadow:0 4px 14px #23214305}
+.stat{padding:20px 22px;color:var(--dim)}.stat b{display:block;color:var(--ink);font-size:32px;letter-spacing:-1px}
+section{padding:24px;margin-top:20px;min-width:0;scroll-margin:18px}
+.section{justify-content:space-between;margin-bottom:18px}.columns{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(310px,1fr);gap:20px}
+.controls{gap:8px}select,button,input{padding:8px 13px;border:1px solid #d9dbe7;background:white;border-radius:9px;font-size:14px;max-width:100%}
+button:hover,button:focus-visible{border-color:var(--purple);color:var(--purple)}button:focus-visible{outline:2px solid #ada1ed}
+#board{display:flex;align-items:center;overflow:auto;padding:20px;gap:14px;background:radial-gradient(#d5d7e8 1px,transparent 1px) 0 0/14px 14px,#f7f8fc;border-radius:12px;min-height:206px}
+.stage{display:grid;gap:14px;flex:1;min-width:168px}.stage button{text-align:left;box-shadow:0 4px 8px #27196908;padding:14px;min-width:0;overflow-wrap:anywhere}
+.stage b{display:block;font-size:17px;margin:6px 0}.stage button.active{outline:2px solid var(--purple);border-color:white}
+.arrow{font-size:23px;color:#8777c9}.pill{display:inline-block;border-radius:15px;padding:3px 9px;color:#5341a6;background:#eeebff;font-size:12px;font-weight:600}
+.accepted,.passed,.online{background:#d7f8ed;color:#00644f}.timeout,.failed,.uncertain,.rejected,.error,.offline,.blocked,.interrupted{background:#fde6e1;color:#982c21}.paused,.queued{background:#fff1cc;color:#875300}
+#details{margin-top:18px;overflow-wrap:anywhere}#details p{margin:8px 0}small,.muted{color:var(--dim)}.hero small{color:#c8c7e2}
+.node{padding:14px 0;border-top:1px solid var(--line);display:flex;gap:12px;align-items:center}.node div{flex:1;min-width:0;overflow-wrap:anywhere}.node small{display:block}
+.icon{width:36px;height:36px;background:#eeeafd;color:#5636c6;display:grid;place-items:center;border-radius:12px;font-size:17px;font-weight:bold}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;font-size:14px;white-space:nowrap}td,th{padding:12px;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:500;background:#f7f8fb}
+footer{padding-top:25px;padding-bottom:40px;color:var(--dim)}.bar{display:flex;gap:4px;margin:12px 0 20px}.bar span{height:6px;flex:1;border-radius:3px;background:#b8adf1}.bar span.passed{background:#10b795}.bar span.rejected,.bar span.timeout,.bar span.error,.bar span.interrupted{background:#eb7962}
+@media(max-width:900px){.columns{grid-template-columns:100%;gap:0}.stats{grid-template-columns:repeat(2,1fr)}nav{padding-block:16px}nav div{gap:13px}}
+@media(max-width:580px){section,.stat{padding:15px}nav div{font-size:13px}nav{gap:12px}.stats{gap:8px}.stat b{font-size:24px}.hero{padding-top:15px}.controls,select,input{width:100%}#board{padding:12px;flex-direction:column;align-items:stretch}.arrow{transform:rotate(90deg);align-self:center;line-height:1}}
+</style></head>
+<body><header><nav><a class="brand" href="/"><img alt="" src="/logo">Ayllu</a>
+<div><a href="#plans">Plans</a><a href="#registry">Registry</a><a href="#evals">Evaluations</a><a href="/activity">Activity ↗</a></div>
+<small id="status" role="status">Connecting…</small></nav>
+<div class="hero"><div><div class="tag">Operations / 02</div><h1>Mission Control</h1></div><small id="clock"></small></div></header>
+<main><div id="stats" class="stats"></div>
+<div class="columns"><section id="plans"><div class="section"><h2>Execution plan</h2><select aria-label="Select plan" id="choose"></select></div><div id="board"></div><div id="details"></div></section>
+<section id="registry"><div class="section"><h2>Registry</h2><small>12s lease</small></div><div id="nodes"></div></section></div>
+<section id="evals"><div class="section"><div><h2>Model evaluations</h2><small id="schedule"></small></div><div class="controls"><input type="search" id="search" aria-label="Filter evaluations" placeholder="Filter by model or task"><select id="result" aria-label="Filter by verdict"><option value="">All results</option><option>passed</option><option>rejected</option><option>error</option><option>timeout</option><option>interrupted</option><option>running</option></select></div></div><div class="bar" id="bar"></div><div class="scroll"><table><thead><tr><th>Model</th><th>Task</th><th>Verdict</th><th>Tokens</th><th>Duration</th><th>Started</th></tr></thead><tbody id="rows"></tbody></table></div><p class="muted" id="empty"></p></section>
+</main><footer>Developed by <a href="https://daath.ai">daath.ai</a> · Recent 100 jobs and evaluations</footer>
+<script>
+const $=id=>document.getElementById(id)
+function add(parent,tag,text='',style=''){const e=document.createElement(tag);e.textContent=text;e.className=style;parent.append(e);return e}
+function pill(parent,status){add(parent,'span',status,'pill '+status)}
+let state,chosen='',last=''
+const when=stamp=>new Date(stamp).toLocaleString()
+function renderPlan(){
+ const plan=state.jobs.filter(j=>j.plan===$('choose').value)
+ const board=$('board'),details=$('details')
+ board.replaceChildren();details.replaceChildren()
+ if(!plan.length){board.textContent='No plan submitted yet. Use submit_plan in your MCP client.';return}
+ const get=id=>plan.find(j=>j.id===id)
+ const depths=new Map()
+ function depth(j){if(!j)return 0;if(!depths.has(j.id))depths.set(j.id,j.deps.length?1+Math.max(...j.deps.map(id=>depth(get(id)))):0);return depths.get(j.id)}
+ const active=get(chosen)||plan[0]
+ const levels=new Map()
+ for(const j of plan){const d=depth(j);if(!levels.has(d))levels.set(d,[]);levels.get(d).push(j)}
+ for(const [d,group] of [...levels].sort((a,b)=>a[0]-b[0])){
+ if(d)add(board,'span','→','arrow')
+ const stage=add(board,'div','','stage')
+ for(const j of group){
+ const b=add(stage,'button','',j.id===active.id?'active':'')
+ b.onclick=()=>{chosen=j.id;renderPlan()}
+ pill(b,j.status); add(b,'b',j.step);add(b,'small',(j.owner||'Waiting')+' / '+(j.worker||'Unassigned'))
+ }}
+ add(details,'small',active.id)
+ add(details,'p',active.goal)
+ add(details,'small','Requires '+(active.deps.map(id=>get(id)?.step||id).join(', ')||'no prerequisites')+' · Ownership round '+active.epoch)
+ if(active.error)add(details,'p',active.error,'muted')
+ const link=add(details,'a','Inspect decisions →','pill');link.href='/activity?thread='+encodeURIComponent(active.id);link.style.display='block';link.style.width='fit-content';link.style.marginTop='12px'
+}
+function renderEvals(){
+ const q=$('search').value.trim().toLowerCase()
+ const list=state.evals.filter(r=>(!$('result').value||r.status===$('result').value)&&[r.model,r.kind].join(' ').toLowerCase().includes(q))
+ $('rows').replaceChildren();$('bar').replaceChildren()
+ for(const r of list){
+ const cell=add($('bar'),'span','',r.status);cell.title=r.kind+' · '+r.status
+ const tr=$('rows').insertRow()
+ for(const v of [r.model,r.kind])tr.insertCell().textContent=v
+ pill(tr.insertCell(),r.status)
+ for(const v of [r.tokens??'—',r.elapsed_ms==null?'—':(r.elapsed_ms/1000).toFixed(2)+' s',when(r.started)])tr.insertCell().textContent=v
+ }
+ $('empty').textContent=list.length?'':'No matching evaluations'
+ const s=state.schedule[0]
+ $('schedule').textContent=s?.enabled?'Every '+s.interval_s/60+' min · Next due '+when(s.due):'On demand · Schedule disabled'
+}
+function render(){
+ const live=state.nodes.filter(n=>n.live),accepted=state.jobs.filter(j=>j.status==='accepted').length
+ $('stats').replaceChildren()
+ for(const [title,num] of [['Coordinators',live.filter(n=>n.role==='coordinator').length],['Online agents',live.filter(n=>n.role==='agent').length],['Jobs accepted',accepted+' / '+state.jobs.length],['Checks passed',state.evals.filter(r=>r.status==='passed').length+' / '+state.evals.filter(r=>r.status!=='running').length]]){
+ const x=add($('stats'),'div',title,'stat');add(x,'b',num)}
+ $('nodes').replaceChildren()
+ for(const n of state.nodes){
+ const r=add($('nodes'),'div','','node');add(r,'span',n.role==='agent'?'◇':'◎','icon')
+ const box=add(r,'div');add(box,'b',n.name);add(box,'small',[n.role,...(n.card.skills||[])].join(' · '));pill(r,n.live?'online':'offline')}
+ if(!state.nodes.length)$('nodes').textContent='Waiting for registrations'
+ const previous=$('choose').value
+ $('choose').replaceChildren()
+ for(const key of new Set(state.jobs.map(j=>j.plan)))$('choose').add(new Option(key.slice(0,15),key))
+ if(state.jobs.some(j=>j.plan===previous))$('choose').value=previous
+ renderPlan();renderEvals()
+}
+$('choose').onchange=()=>{chosen='';renderPlan()}
+$('search').oninput=$('result').onchange=()=>state&&renderEvals()
+async function refresh(){
+ try{const response=await fetch('/fleet',{cache:'no-store'});if(!response.ok)throw Error()
+ state=await response.json()
+ const signature=JSON.stringify({...state,nodes:state.nodes.map(({expires,...n})=>n)})
+ if(signature!==last){render();last=signature}
+ $('status').textContent='● Connected';$('status').className='';$('clock').textContent='Updated '+new Date().toLocaleTimeString()
+ }catch{$('status').textContent='Disconnected · retrying';$('status').className='off'}
+ setTimeout(refresh,4000)
+}
+refresh()
+</script></body></html>

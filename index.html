@@ -29,7 +29,7 @@ function line(box,title,detail,body){
  const node=document.createElement(tag);node.textContent=text;row.append(node)}
  el(box).append(row)
 }
-let snapshot
+let snapshot, initialThread = new URLSearchParams(location.search).get("thread")
 el('thread').onchange=()=>render(snapshot)
 function render(snapshot){
  const selected=el('thread').value
@@ -114,6 +114,7 @@ async function refresh(){
  const menu=el('thread')
  for(const name of new Set([...snapshot.events,...snapshot.usage].map(e=>e.thread))){
  if(!Array.from(menu.options).some(o=>o.value===name))menu.add(new Option(name,name))}
+ if(initialThread){if(!Array.from(menu.options).some(o=>o.value===initialThread))menu.add(new Option(initialThread,initialThread));menu.value=initialThread;initialThread=null}
  render(snapshot)
  }catch{el('status').textContent='Disconnected · retrying'}
  setTimeout(refresh,4000)}

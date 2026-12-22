@@ -28,6 +28,8 @@ def langchain_node(state):
 
     result = ChatOllama(
         model=state["model"],
+        base_url=os.getenv("OLLAMA_HOST"),
+        num_thread=int(os.getenv("AYLLU_THREADS","0")) or None,
         temperature=0,
         num_predict=512,
         client_kwargs={"timeout": 120},

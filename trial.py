@@ -45,7 +45,7 @@ def verify(answer, kind="order"):
     return verdict(answer, kind) == "Passed"
 
 
-def trial(team, agent, thread, model=MODEL, kind="order"):
+def trial(team, agent, thread, model=MODEL, kind="order", measured=None):
     if kind not in ("order", "reverse", "patch"):
         raise ValueError("Unknown trial kind")
     prompt = PROMPT if kind == "order" else PROMPT.replace("ascending", "descending")
@@ -73,6 +73,8 @@ def trial(team, agent, thread, model=MODEL, kind="order"):
         evidence(team).save(thread, kind, agent, model, False, None)
         team.bus.send("verifier", type(error).__name__, "verdict", thread, agent)
         raise
+    if measured is not None:
+        measured["tokens"] = tokens
     passed = verify(answer, kind)
     evidence(team).save(thread, kind, agent, model, passed, tokens)
     team.bus.send("verifier", verdict(answer, kind), "verdict", thread, agent)

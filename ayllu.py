@@ -15,6 +15,8 @@ parser.add_argument("--room", default="studio")
 parser.add_argument(
     "--market", type=Path, help="Trusted operator-supplied adapter configuration"
 )
+parser.add_argument("--cluster", action="store_true")
+parser.add_argument("--port", type=int, default=18787)
 args = parser.parse_args()
 team = Team(args.broker, args.room, args.engine)
 server = FastMCP(
@@ -106,6 +108,51 @@ def recall(query: str) -> list[dict[str, Any]]:
     return search(team, query)
 
 
+if args.cluster:
+    from cluster import Cluster
+    from fleet import plan
+
+    fleet = Cluster(team.key)
+
+    @server.tool()
+    def discover_agents() -> list[dict[str, Any]]:
+        """List agent capabilities, heartbeats and coordinator availability."""
+        return fleet.nodes()
+
+    @server.tool()
+    def plan_tasks(goal: str) -> list[dict[str, Any]]:
+        """Generate a validated plan using live skills. Review and attach payloads before submitting."""
+        return plan(team, goal)
+
+    @server.tool()
+    def plan_batch(
+        kind: str,
+        goal: str,
+        acceptance: str,
+        items: list[dict[str, Any]],
+        final: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Build parallel tasks with an optional final integration step. No model call."""
+        from fleet import batch_plan
+
+        return batch_plan(fleet, kind, goal, acceptance, items, final)
+
+    @server.tool()
+    def plan_results(plan_id: str) -> list[dict[str, Any]]:
+        """Read verified artifacts and status for one plan in this room."""
+        return fleet.results(plan_id)
+
+    @server.tool()
+    def submit_plan(steps: list[dict[str, Any]]) -> dict[str, Any]:
+        """Queue approved steps for distributed execution. This can invoke registered workers."""
+        return fleet.submit(steps)
+
+    @server.tool()
+    def fleet_status() -> dict[str, Any]:
+        """Report job owners, decisions and recent evaluation results."""
+        return fleet.snapshot()
+
+
 if args.market:
     config = json.loads(args.market.read_text())
 
@@ -153,7 +200,17 @@ def web():
 
     @app.get("/")
     def index():
+        return FileResponse(ROOT / ("mission.html" if args.cluster else "index.html"))
+
+    @app.get("/activity")
+    def activity():
         return FileResponse(ROOT / "index.html")
+
+    if args.cluster:
+
+        @app.get("/fleet")
+        def fleet_data():
+            return fleet.snapshot()
 
     @app.get("/logo")
     def logo():
@@ -163,7 +220,7 @@ def web():
     def state():
         return team.report()
 
-    uvicorn.run(app, host="127.0.0.1", port=18787)
+    uvicorn.run(app, host="127.0.0.1", port=args.port)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,21 @@
+{
+  "kind": "boundary",
+  "goal": "Make the source comparison inclusive",
+  "acceptance": "Change only the operator. Accept 10 and 11 at limit 10.",
+  "items": [
+    {
+      "source": "function reached(value, limit) { return value > limit; }"
+    },
+    {
+      "source": "def reached(value, limit): return value > limit"
+    }
+  ],
+  "final": {
+    "kind": "boundary",
+    "goal": "Align the gateway with both checks",
+    "acceptance": "Change only the operator. Accept 10 and 11 at limit 10.",
+    "payload": {
+      "source": "func reached(value, limit int) bool { return value > limit }"
+    }
+  }
+}

@@ -1,0 +1,5 @@
+[
+  {"id":"api","kind":"boundary","goal":"Include the exact limit in the API check","acceptance":"Change only the operator. Accept 10 and 11 at limit 10.","payload":{"source":"function reached(value, limit) { return value > limit; }"}},
+  {"id":"batch","kind":"boundary","goal":"Apply the same rule to batch imports","acceptance":"Change only the operator. Accept 10 and 11 at limit 10.","payload":{"source":"def reached(value, limit): return value > limit"}},
+  {"id":"gateway","kind":"boundary","goal":"Align the gateway with both checks","acceptance":"Change only the operator. Accept 10 and 11 at limit 10.","depends":["api","batch"],"payload":{"source":"func reached(value, limit int) bool { return value > limit }"}}
+]

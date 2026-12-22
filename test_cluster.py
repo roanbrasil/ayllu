@@ -1,0 +1,99 @@
+import os
+import unittest
+import uuid
+from unittest.mock import Mock, patch
+
+from cluster import Cluster, LostLease, init, presence, validate
+from fleet import batch_plan, plan, stages, tick
+
+TASK = {
+    "id": "check",
+    "goal": "Fix boundary",
+    "kind": "boundary",
+    "acceptance": "Includes equality",
+}
+
+
+class PlannerChecks(unittest.TestCase):
+    def test_reject_bad_graphs(self):
+        for steps in (
+            [],
+            [TASK, TASK],
+            [dict(TASK, depends=["check"])],
+            [dict(TASK, depends=["later"]), dict(TASK, id="later")],
+            [dict(TASK, kind="unknown")],
+            [dict(TASK, payload="file")],
+        ):
+            with self.assertRaises(ValueError):
+                validate(steps, ["boundary"])
+
+    def test_compiled_plan(self):
+        graph = stages(
+            "boundary API || boundary lote, depois boundary gateway", ["boundary"]
+        )
+        self.assertEqual(graph[2]["depends"], ["step-1", "step-2"])
+        self.assertIsNone(stages("missing -> boundary", ["boundary"]))
+
+    def test_batch(self):
+        cluster = Mock()
+        cluster.skills.return_value = ["boundary"]
+        graph = batch_plan(
+            cluster, "boundary", "fix", "include equality", [{}, {}], TASK
+        )
+        self.assertEqual(graph[-1]["depends"], ["part-1", "part-2"])
+
+    @patch("fleet.ask")
+    @patch("fleet.Cluster")
+    def test_planner_strips_extra_fields(self, cluster, ask):
+        import json
+
+        cluster.return_value.skills.return_value = ["boundary"]
+        ask.return_value = (
+            json.dumps([dict(TASK, command="not-allowed", payload="hidden")]),
+            1,
+        )
+        self.assertEqual(plan(Mock(key="test"), "fix"), [dict(TASK, depends=[])])
+
+
+@unittest.skipUnless(
+    os.getenv("AYLLU_TEST_DB") == "1", "needs a test PostgreSQL instance"
+)
+class Integration(unittest.TestCase):
+    def setUp(self):
+        init()
+        self.c = Cluster("test-" + uuid.uuid4().hex)
+        self.addCleanup(self.cleanup)
+
+    def cleanup(self):
+        for table in ("ay_nodes", "ay_jobs", "ay_schedule", "ay_evals"):
+            self.c.query("DELETE FROM " + table + " WHERE room=%s")
+
+    def test_fence_and_dependencies(self):
+        c = self.c
+        with presence(c, "go", "agent", {"skills": ["boundary"]}):
+            c.submit([TASK, dict(TASK, id="last", depends=["check"])])
+            one = c.claim("a")
+            self.assertIsNone(c.claim("b"))
+            c.query("UPDATE ay_jobs SET expires=now() WHERE room=%s")
+            two = c.claim("b")
+            self.assertEqual(two["epoch"], 2)
+            with self.assertRaises(LostLease):
+                c.touch(one, status="accepted")
+            c.touch(two, status="failed")
+            self.assertIsNone(c.claim("a"))
+            self.assertIn("blocked", [j["status"] for j in c.snapshot()["jobs"]])
+
+    def test_registry(self):
+        with presence(self.c, "go", "agent", {"skills": ["boundary"]}):
+            self.assertEqual(self.c.skills(), ["boundary"])
+            with self.assertRaises(ValueError), presence(self.c, "go", "agent", {}):
+                pass
+        self.assertEqual(self.c.skills(), [])
+
+    @patch("fleet.evaluate")
+    def test_scheduled_once(self, evaluate):
+        self.c.query("INSERT INTO ay_schedule(room,interval_s) VALUES(%s,3600)")
+        team = Mock(key=self.c.room)
+        tick(team)
+        tick(team)
+        evaluate.assert_called_once()
