@@ -5,11 +5,13 @@
 nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0}
 select{padding:10px 14px;background:white;border:1px solid #ccc9df;border-radius:10px;color:#241064;font:inherit;max-width:100%}
 #verdict{color:#43368c;font-weight:600}#warning{color:#994414}
+#results{margin:20px 0;overflow:auto}table{width:100%;text-align:left;border-collapse:collapse;font-size:14px}td,th{padding:12px 10px;border-bottom:1px solid #eeedf4;white-space:nowrap}th{color:#606382;font-weight:500}caption{text-align:left;margin:0 0 12px;color:#606382}
 </style>
 <header><img alt="" src="/logo"><strong>Ayllu</strong><span id="status">Connecting</span></header>
 <main><small id="room"></small><h1>Team activity</h1>
 <nav><label for="thread">Thread</label><select id="thread"><option value="">All threads</option></select><span id="verdict"></span></nav><article><div>Recorded tokens<br><b id="total">—</b></div><div id="split"></div><div id="model"></div></article>
-<p id="warning"></p><div class="grid"><section><h2>Discussion & assignments</h2><div id="feed"></div></section><section><h2>Usage by participant</h2><div id="stats"></div><small>Only reported turns are counted. Local calls include coordination and summaries.</small></section></div>
+<p id="warning"></p><section id="results" hidden><h2>Trial results</h2><table><caption>Recent checks · Includes tokens from failed attempts</caption><thead><tr><th>Model</th><th>Task</th><th>Engine</th><th>Passed</th><th>Tokens / pass</th></tr></thead><tbody id="runs"></tbody></table></section>
+<div class="grid"><section><h2>Discussion & assignments</h2><div id="feed"></div></section><section><h2>Usage by participant</h2><div id="stats"></div><small>Only reported turns are counted. Local calls include coordination and summaries.</small></section></div>
 <footer>Developed by <a href="https://daath.ai">daath.ai</a></footer></main>
 <script>
 const el=id=>document.getElementById(id)
@@ -27,6 +29,26 @@ function render(snapshot){
  const data={...snapshot,usage:snapshot.usage.filter(filter),events:snapshot.events.filter(filter)}
  const checks=data.events.filter(e=>e.kind==='verdict')
  el('verdict').textContent=checks.length?checks.filter(e=>e.text==='Passed').length+' / '+checks.length+' checks passed in recent events':'No recent checks'
+ const grouped=new Map()
+ for(const check of checks){
+   const trial=data.events.find(e=>e.thread===check.thread&&e.kind==='test_case')
+   const usage=data.usage.filter(u=>u.thread===check.thread)
+   if(!trial||usage.length!==1)continue
+   const u=usage[0], task=trial.text.startsWith('Python repair.')?'Python repair':trial.text.includes('descending')?'Descending':'Ascending'
+   const key=JSON.stringify([u.model,task,u.source])
+   const row=grouped.get(key)||{passed:0,n:0,tokens:0,known:true}
+   row.n++
+   if(check.text==='Passed')row.passed++
+   if(u.inputs==null||u.outputs==null)row.known=false
+   else row.tokens+=u.inputs+u.outputs
+   grouped.set(key,row)
+ }
+ el('results').hidden=!grouped.size
+ el('runs').replaceChildren()
+ for(const [key,r] of grouped){
+   const tr=el('runs').insertRow()
+   for(const text of [...JSON.parse(key),r.passed+' / '+r.n,r.known&&r.passed?Math.round(r.tokens/r.passed):'—']) tr.insertCell().textContent=text
+ }
  const missing=data.events.filter(e=>['usage_missing','worker_failed'].includes(e.kind)).length
  el('warning').textContent=missing?missing+' failed or unmetered worker turns. Totals are partial.':''
 

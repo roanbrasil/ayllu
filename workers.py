@@ -1,4 +1,5 @@
 """Explicit, single-turn worker calls. Never execute commands supplied by a broker."""
+
 import json
 import os
 import signal
@@ -13,12 +14,41 @@ def commands(agent, model):
     if model not in POLICY[agent].values():
         raise ValueError("Unknown model")
     return {
-        "codex": ["codex", "exec", "--ephemeral", "--skip-git-repo-check",
-                  "--sandbox", "read-only", "--json", "--model", model, "-"],
-        "claude": ["claude", "-p", "--model", model, "--output-format", "json",
-                   "--tools", "", "--strict-mcp-config", "--no-session-persistence"],
-        "gemini": ["gemini", "--model", model, "--approval-mode", "plan",
-                   "--output-format", "json", "-p", "Respond to the request on stdin. Do not use tools."],
+        "codex": [
+            "codex",
+            "exec",
+            "--ephemeral",
+            "--skip-git-repo-check",
+            "--sandbox",
+            "read-only",
+            "--json",
+            "--model",
+            model,
+            "-",
+        ],
+        "claude": [
+            "claude",
+            "-p",
+            "--model",
+            model,
+            "--output-format",
+            "json",
+            "--tools",
+            "",
+            "--strict-mcp-config",
+            "--no-session-persistence",
+        ],
+        "gemini": [
+            "gemini",
+            "--model",
+            model,
+            "--approval-mode",
+            "plan",
+            "--output-format",
+            "json",
+            "-p",
+            "Respond to the request on stdin. Do not use tools.",
+        ],
     }[agent]
 
 
@@ -28,32 +58,54 @@ def decode(agent, raw):
         turns = [e for e in events if e["type"] in ("turn.completed", "turn.failed")]
         if not turns or turns[-1]["type"] != "turn.completed":
             raise ValueError("Incomplete Codex turn")
-        messages = [e["item"]["text"] for e in events if e["type"] == "item.completed"
-                    and e["item"]["type"] == "agent_message"]
+        messages = [
+            e["item"]["text"]
+            for e in events
+            if e["type"] == "item.completed" and e["item"]["type"] == "agent_message"
+        ]
         if not messages:
             raise ValueError("Missing reply")
-        return messages[-1], [(None, t.get("usage",{}).get("input_tokens"),
-                               t.get("usage",{}).get("output_tokens")) for t in turns]
+        return messages[-1], [
+            (
+                None,
+                t.get("usage", {}).get("input_tokens"),
+                t.get("usage", {}).get("output_tokens"),
+            )
+            for t in turns
+        ]
     result = json.loads(raw)
     if result.get("error") or result.get("is_error"):
         raise ValueError("Worker returned an error")
     if agent == "claude":
-        counts = [(m, v.get("inputTokens"), v.get("outputTokens"))
-                  for m, v in result.get("modelUsage", {}).items()]
+        counts = [
+            (m, v.get("inputTokens"), v.get("outputTokens"))
+            for m, v in result.get("modelUsage", {}).items()
+        ]
         usage = result.get("usage", {})
-        return result["result"], counts or [(None, usage.get("input_tokens"), usage.get("output_tokens"))]
-    counts = [(m, v["tokens"].get("prompt"), v["tokens"].get("candidates"))
-              for m, v in result.get("stats", {}).get("models", {}).items() if "tokens" in v]
+        return result["result"], counts or [
+            (None, usage.get("input_tokens"), usage.get("output_tokens"))
+        ]
+    counts = [
+        (m, v["tokens"].get("prompt"), v["tokens"].get("candidates"))
+        for m, v in result.get("stats", {}).get("models", {}).items()
+        if "tokens" in v
+    ]
     return result["response"], counts
 
 
 def invoke(agent, model, prompt, timeout=90):
     with tempfile.TemporaryDirectory(prefix="ayllu-") as cwd:
-        p = subprocess.Popen(commands(agent, model), cwd=cwd, text=True,
-                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, start_new_session=True)
+        p = subprocess.Popen(
+            commands(agent, model),
+            cwd=cwd,
+            text=True,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
         try:
-            out, err = p.communicate(prompt, timeout=timeout)
+            out, _err = p.communicate(prompt, timeout=timeout)
         except subprocess.TimeoutExpired:
             os.killpg(p.pid, signal.SIGKILL)
             p.communicate()
@@ -63,7 +115,7 @@ def invoke(agent, model, prompt, timeout=90):
         return decode(agent, out)
 
 
-def run(team, agent, model, prompt, thread, execute=invoke):
+def run(team, agent, model, prompt, thread, execute=invoke, observed=None):
     start = time.monotonic()
     team.bus.send(agent, model, "model_requested", thread)
     try:
@@ -75,7 +127,11 @@ def run(team, agent, model, prompt, thread, execute=invoke):
         raise
     elapsed = round((time.monotonic() - start) * 1000)
     for actual, inputs, outputs in counts:
-        team.record(agent, actual or "unreported", inputs, outputs, thread, "cli", elapsed)
+        team.record(
+            agent, actual or "unreported", inputs, outputs, thread, "cli", elapsed
+        )
+    if observed is not None:
+        observed.extend(counts)
     if not counts or any(i is None or o is None for _, i, o in counts):
         team.bus.send(agent, "Incomplete token counts", "usage_missing", thread)
     team.bus.send(agent, text[:16000], "message", thread)

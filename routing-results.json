@@ -1,0 +1,67 @@
+{
+  "scope": "chaski-ayllu-studio",
+  "engine": "langchain",
+  "notes": "Repeated fixtures including adaptive follow-ups. Counts are local verifier records only.",
+  "fixtures": {
+    "order": {
+      "choice": [
+        "local",
+        "qwen3:4b-instruct-2507-q4_K_M"
+      ],
+      "history": [
+        {
+          "agent": "local",
+          "model": "qwen2.5-coder:7b",
+          "attempts": 3,
+          "passed": 0,
+          "observed": 3,
+          "rate": 0.2,
+          "mean_tokens": 109.0,
+          "tokens_per_pass": null
+        },
+        {
+          "agent": "local",
+          "model": "qwen3:4b-instruct-2507-q4_K_M",
+          "attempts": 5,
+          "passed": 5,
+          "observed": 5,
+          "rate": 0.8571428571428571,
+          "mean_tokens": 84.0,
+          "tokens_per_pass": 84.0
+        }
+      ],
+      "kind": "order",
+      "estimated_token_limit": null
+    },
+    "patch": {
+      "choice": [
+        "local",
+        "qwen3:4b-instruct-2507-q4_K_M"
+      ],
+      "history": [
+        {
+          "agent": "local",
+          "model": "qwen2.5-coder:7b",
+          "attempts": 3,
+          "passed": 3,
+          "observed": 3,
+          "rate": 0.8,
+          "mean_tokens": 81.0,
+          "tokens_per_pass": 81.0
+        },
+        {
+          "agent": "local",
+          "model": "qwen3:4b-instruct-2507-q4_K_M",
+          "attempts": 4,
+          "passed": 4,
+          "observed": 4,
+          "rate": 0.8333333333333334,
+          "mean_tokens": 60.0,
+          "tokens_per_pass": 60.0
+        }
+      ],
+      "kind": "patch",
+      "estimated_token_limit": null
+    }
+  }
+}

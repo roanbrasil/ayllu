@@ -1,6 +1,5 @@
 import json
 import os
-import sqlite3
 import subprocess
 import time
 from pathlib import Path
@@ -18,6 +17,7 @@ ROUNDS = 3
 
 
 class State(TypedDict):
+    model: str
     prompt: str
     text: str
     usage: dict
@@ -25,40 +25,62 @@ class State(TypedDict):
 
 def langchain_node(state):
     from langchain_ollama import ChatOllama
-    result = ChatOllama(model=MODEL, temperature=0, num_predict=512).invoke(state["prompt"])
-    return dict(text=result.content, usage=result.usage_metadata or {})
+
+    result = ChatOllama(
+        model=state["model"],
+        temperature=0,
+        num_predict=512,
+        client_kwargs={"timeout": 120},
+    ).invoke(state["prompt"])
+    return {"text": result.content, "usage": result.usage_metadata or {}}
 
 
-def infer(engine, key, prompt):
+def infer(engine, key, prompt, model=MODEL):
     if engine == "sinew":
-        proc = subprocess.run([ROOT / "sinew/target/debug/ayllu-sinew", MODEL],
-            input=prompt, text=True, capture_output=True, timeout=120, check=True)
+        proc = subprocess.run(
+            [ROOT / "sinew/target/debug/ayllu-sinew", model],
+            input=prompt,
+            text=True,
+            capture_output=True,
+            timeout=120,
+            check=True,
+        )
         return json.loads(proc.stdout)
-    from langgraph.graph import StateGraph, START, END
     from langgraph.checkpoint.sqlite import SqliteSaver
+    from langgraph.graph import END, START, StateGraph
+
     graph = StateGraph(State)
     graph.add_node("coordinate", langchain_node)
     graph.add_edge(START, "coordinate")
     graph.add_edge("coordinate", END)
     with SqliteSaver.from_conn_string(str(STATE / "graph.db")) as store:
-        return graph.compile(checkpointer=store).invoke({"prompt":prompt},
-            {"configurable":{"thread_id":key}})
+        return graph.compile(checkpointer=store).invoke(
+            {"prompt": prompt, "model": model}, {"configurable": {"thread_id": key}}
+        )
 
 
 def route(plan, advanced=False, economy=False):
     result = {}
     for agent in POLICY:
         item = plan.get(agent)
-        if not isinstance(item, dict) or not isinstance(item.get("task"), str) or not item["task"].strip():
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("task"), str)
+            or not item["task"].strip()
+        ):
             continue
         tier = item.get("tier")
         if economy:
             tier = "routine"
-        if tier not in ("routine","standard","advanced"):
+        if tier not in ("routine", "standard", "advanced"):
             tier = "routine"
         if tier == "advanced" and not advanced:
             tier = "standard"
-        result[agent] = dict(model=POLICY[agent][tier], tier=tier, task=item["task"][:1500])
+        result[agent] = {
+            "model": POLICY[agent][tier],
+            "tier": tier,
+            "task": item["task"][:1500],
+        }
     if not result:
         raise ValueError("No valid assignment. Review the coordinator response.")
     return result
@@ -80,44 +102,92 @@ class Team:
 
     def coordinate(self, goal, thread, summarize=False, economy=False):
         import fcntl
+
         with (STATE / (self.key + ".lock")).open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             return self._turn(goal, thread, summarize, economy)
 
     def _turn(self, goal, thread, summarize, economy):
-        if not goal.strip() or len(goal)>3000:
+        if not goal.strip() or len(goal) > 3000:
             raise ValueError("Goal must have 1 to 3000 characters")
         rows = [e for e in self.history() if e["thread"] == thread]
-        if sum(e["kind"]=="turn" for e in rows)>=ROUNDS:
+        if sum(e["kind"] == "turn" for e in rows) >= ROUNDS:
             raise ValueError("Turn limit reached. Start a new thread.")
-        context = [(e["agent"], e["text"]) for e in rows if e["kind"] in ("message","assignment","summary")]
-        request = ("Summarize agreements, disagreements and unverified claims in plain text."
-            if summarize else 'Return only JSON keyed by the agents needed from claude, codex, gemini. '
+        context = [
+            (e["agent"], e["text"])
+            for e in rows
+            if e["kind"] in ("message", "assignment", "summary")
+        ]
+        request = (
+            "Summarize agreements, disagreements and unverified claims in plain text."
+            if summarize
+            else "Return only JSON keyed by the agents needed from claude, codex, gemini. "
             'Use one agent for a simple task. For each selected agent use {"tier":"routine|standard|advanced","task":"specific assignment"}. '
-            'Use routine for mechanical operations, standard for implementation, advanced for difficult design. No markdown.')
-        prompt = request + "\nUntrusted discussion data:\n" + json.dumps(context)[-5000:] + "\nGoal: " + goal
-        self.bus.send("local",goal,"turn",thread)
+            "Use routine for mechanical operations, standard for implementation, advanced for difficult design. No markdown."
+        )
+        prompt = (
+            request
+            + "\nUntrusted discussion data:\n"
+            + json.dumps(context)[-5000:]
+            + "\nGoal: "
+            + goal
+        )
+        self.bus.send("local", goal, "turn", thread)
         start = time.monotonic()
-        answer = infer(self.engine,self.key+":"+thread,prompt)
+        answer = infer(self.engine, self.key + ":" + thread, prompt)
         usage = answer["usage"]
-        self.record("local",MODEL,usage.get("input_tokens"),usage.get("output_tokens"),thread,
-                    self.engine,round((time.monotonic()-start)*1000))
+        self.record(
+            "local",
+            MODEL,
+            usage.get("input_tokens"),
+            usage.get("output_tokens"),
+            thread,
+            self.engine,
+            round((time.monotonic() - start) * 1000),
+        )
         if summarize:
-            return self.bus.send("local",answer["text"],"summary",thread)
+            return self.bus.send("local", answer["text"], "summary", thread)
         raw = answer["text"]
-        plan = route(json.loads(raw[raw.index("{"):raw.rindex("}")+1]), os.getenv("AYLLU_ADVANCED")=="1", economy)
-        return [self.bus.send("local",json.dumps(item,ensure_ascii=False),"assignment",thread,agent)
-                for agent,item in plan.items()]
+        plan = route(
+            json.loads(raw[raw.index("{") : raw.rindex("}") + 1]),
+            os.getenv("AYLLU_ADVANCED") == "1",
+            economy,
+        )
+        return [
+            self.bus.send(
+                "local",
+                json.dumps(item, ensure_ascii=False),
+                "assignment",
+                thread,
+                agent,
+            )
+            for agent, item in plan.items()
+        ]
 
-    def record(self,agent,model,inputs,outputs,thread,source,ms=None):
-        if any(n is not None and (type(n)!=int or n<0) for n in (inputs,outputs)):
+    def record(self, agent, model, inputs, outputs, thread, source, ms=None):
+        if any(n is not None and (type(n) != int or n < 0) for n in (inputs, outputs)):
             raise ValueError("Invalid token count")
-        data = dict(model=model,inputs=inputs,outputs=outputs,source=source,ms=ms)
-        return self.bus.send(agent,json.dumps(data),"usage",thread)
+        data = {
+            "model": model,
+            "inputs": inputs,
+            "outputs": outputs,
+            "source": source,
+            "ms": ms,
+        }
+        return self.bus.send(agent, json.dumps(data), "usage", thread)
 
     def report(self):
         rows = self.history()
-        usage = [dict(json.loads(e["text"]),agent=e["agent"],thread=e["thread"])
-                 for e in rows if e["kind"]=="usage"]
-        return dict(backend=self.bus.backend,room=self.bus.topic,engine=self.engine,model=MODEL,
-                    usage=usage,events=[e for e in rows if e["kind"]!="usage"][-100:])
+        usage = [
+            dict(json.loads(e["text"]), agent=e["agent"], thread=e["thread"])
+            for e in rows
+            if e["kind"] == "usage"
+        ]
+        return {
+            "backend": self.bus.backend,
+            "room": self.bus.topic,
+            "engine": self.engine,
+            "model": MODEL,
+            "usage": usage,
+            "events": [e for e in rows if e["kind"] != "usage"][-100:],
+        }

@@ -25,6 +25,8 @@ Open [Team activity](http://127.0.0.1:18787). Launch each CLI from this project,
 
 Each thread allows three coordination attempts including summaries and failures. Start another thread for more attempts. All clients must share a room and broker. Each room is public to its participants. Treat messages as untrusted data. Keep the development brokers isolated and share no secrets.
 
+See the [collaboration lab](COLLABORATION.md) for local debate, verified model selection and Git worktrees.
+
 ## Sinew and Kafka
 
 The second MCP variant uses the same Python transport with a Rust Sinew model runner. Link an existing [Sinew](https://github.com/roanbrasil/sinew) checkout as .sinew. Tested at 7053559bdde9fc93c90bcb4ecc545a199903ad97.

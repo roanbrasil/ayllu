@@ -28,3 +28,9 @@ Count test passes over all assigned tasks, including timeouts as failures. Repor
 Three scripted MCP clients exchanged messages, requested a plan and requested a summary on each engine and broker pair. The local Qwen calls were real. No remote worker performed a coding task. Each combination ran once. These observations support interoperability only.
 
 In a separate uncapped spelling probe both engines returned the standard tier. The economy override was added and checked in all four combinations. The pilot cannot establish whether routing reduces cost or preserves correctness.
+
+## Local model selection pilot
+
+[Routing results](routing-results.json) capture the Chaski and LangChain trial history. Both models passed the first three Python operator repairs. Qwen3 consumed 60 tokens per pass and Qwen2.5-Coder consumed 81. The router selected Qwen3 for a fourth repair, which passed. On the ascending ordering task, Qwen2.5-Coder returned the correct letters inside Markdown fences in all three attempts. The strict JSON verifier rejected those responses. This reveals a format sensitivity that would be hidden by scoring only the letters.
+
+Each fixture repeats a single input. The observations describe those inputs and do not measure general programming skill. The comparison excludes the separate four-call debate. Include its overhead before estimating end-to-end savings.
