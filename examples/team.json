@@ -1,0 +1,8 @@
+{
+  "agents": {
+    "go": {"command":[".state/go-worker"], "skills":["boundary"], "reviews":["boundary"]},
+    "node": {"command":["node","examples/worker.mjs"], "skills":["boundary"], "reviews":["boundary"]}
+  },
+  "verifier":["ruby","examples/verify.rb"],
+  "timeout":10
+}

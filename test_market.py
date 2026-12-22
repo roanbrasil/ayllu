@@ -1,0 +1,115 @@
+import json
+import sys
+import unittest
+from unittest.mock import Mock
+
+from market import exchange, run
+
+CONFIG = {
+    "agents": {
+        a: {"command": [a], "skills": ["test"], "reviews": ["test"]} for a in ("b", "a")
+    },
+    "verifier": ["test"],
+}
+TASK = {
+    "kind": "test",
+    "goal": "Compare results",
+    "acceptance": "Known answer",
+    "payload": {"private": "winner only"},
+}
+
+
+class MarketTests(unittest.TestCase):
+    def setUp(self):
+        self.team = Mock()
+        self.team.history.return_value = []
+        self.db = Mock()
+        self.db.scores.return_value = []
+        self.requests = []
+
+    def launch(self, handler):
+        def adapter(cmd, msg, timeout):
+            self.requests.append((cmd[0], msg))
+            return handler(cmd[0], msg)
+
+        return run(self.team, CONFIG, TASK, adapter, self.db)
+
+    def test_failover(self):
+        def reply(agent, msg):
+            if msg["stage"] == "execute" and agent == "a":
+                raise TimeoutError
+            return {
+                "decision": "bid",
+                "confidence": 0.8,
+                "artifact": "ok",
+                "comment": "good",
+                "passed": True,
+            }
+
+        result = self.launch(reply)
+        self.assertEqual(result["worker"], "b")
+        self.assertEqual(self.db.save.call_count, 2)
+        for a, msg in self.requests:
+            if msg["stage"] == "bid":
+                self.assertNotIn("payload", msg)
+            if msg["stage"] == "review":
+                self.assertNotEqual(a, "b")
+
+    def test_invalid_bids(self):
+        for value in [1.1, True, "0.9", float("nan")]:
+            self.assertEqual(
+                self.launch(
+                    lambda *_, value=value: {"decision": "bid", "confidence": value}
+                )["status"],
+                "no_bids",
+            )
+        self.assertEqual(
+            self.launch(lambda *_: {"decision": "busy"})["status"], "no_bids"
+        )
+        self.db.save.assert_not_called()
+
+    def test_verifier_down(self):
+        result = self.launch(
+            lambda *_: {
+                "decision": "bid",
+                "confidence": 1,
+                "artifact": "ok",
+                "comment": "fine",
+                "passed": "true",
+            }
+        )
+        self.assertEqual(result["status"], "verification_unavailable")
+        self.db.save.assert_not_called()
+
+    def test_false_verdict(self):
+        result = self.launch(
+            lambda *_: {
+                "decision": "bid",
+                "confidence": 1,
+                "artifact": "ok",
+                "comment": "great",
+                "passed": False,
+            }
+        )
+        self.assertEqual(result["status"], "exhausted")
+        self.assertEqual(self.db.save.call_count, 2)
+
+    def test_mismatched_id(self):
+        with self.assertRaises(ValueError):
+            exchange(
+                [
+                    sys.executable,
+                    "-c",
+                    "print('" + json.dumps({"id": "expired"}) + "')",
+                ],
+                {"id": "current"},
+                2,
+            )
+
+    def test_timeout(self):
+        with self.assertRaises(TimeoutError):
+            exchange(
+                [sys.executable, "-c", "import time;time.sleep(3)"],
+                {"id": "current"},
+                0.1,
+            )

@@ -4,6 +4,8 @@
 
 Share a development discussion across Codex, Claude Code and Gemini CLI. A local Ollama model suggests assignments. Each client decides when to read and reply.
 
+To connect a different stack, follow the [JSON adapter walkthrough](ADAPTERS.md). The example runs Go and Node.js workers with an independent Ruby verifier.
+
 ## First discussion
 
 On Linux, use Python 3.10+, Docker, Ollama and a local Chaski image. The script starts two disposable development brokers. Skip it when they are already running. Set CHASKI_IMAGE to your built Chaski image if the default tag is unavailable.

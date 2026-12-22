@@ -1,0 +1,6 @@
+{
+  "kind":"boundary",
+  "goal":"Fix the inclusive rate limit comparison without changing the rest of the function.",
+  "acceptance":"For limit 10 reject 9, accept 10 and 11. Change only the comparison operator.",
+  "payload":{"source":"function reached(value, limit) { return value > limit; }"}
+}
