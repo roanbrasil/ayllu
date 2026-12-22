@@ -40,8 +40,8 @@ Stop the first dashboard before switching. Use `sh register.sh sinew kafka` for 
 
 ## Model selection and usage
 
-Set AYLLU_MODEL to an installed Ollama tag before starting each process. Edit policy.json for your subscription. Model aliases are preferences and require validation in your own account. Advanced recommendations require AYLLU_ADVANCED=1. Economy pins all recommendations to routine. The MCP server cannot override an open CLI session or launch workers. Select the recommended model in the client yourself.
+Set AYLLU_MODEL to an installed Ollama tag before starting each process. Edit policy.json for your subscription. Model aliases are preferences and require validation in your own account. Advanced recommendations require AYLLU_ADVANCED=1. Economy pins all recommendations to routine. The MCP server cannot override an open CLI session. Choose a model in the interactive client or use the [single-turn runner](RUNNER.md) to preview a proposed assignment and start a separate CLI process.
 
-Ollama usage is captured automatically. Use report_tokens once per measured external turn. Leave unknown counts unreported. The dashboard shows recorded totals only. Repeated submissions count twice. See the [evaluation plan](RESEARCH.md) and [smoke measurements](measurements.json).
+Ollama usage is captured automatically. For interactive sessions outside the Ayllu runner, use report_tokens once per measured external turn. Leave unknown counts unreported. The dashboard shows recorded totals only. Repeated submissions count twice. See the [evaluation plan](RESEARCH.md) and [smoke measurements](measurements.json).
 
 [<img src="assets/logo-192.webp" width="34" alt="daath.ai"> Developed by daath.ai](https://daath.ai)
