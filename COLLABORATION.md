@@ -49,3 +49,32 @@ Each member gets a branch and a checkout outside the source tree, starting at th
 ```
 
 An empty object means no shared changed paths. Exit status 1 indicates overlapping paths. The check includes commits, staged and unstaged changes, deletions and non-ignored untracked files. It cannot detect incompatible interfaces in different files. Review and merge manually. Git worktrees share repository metadata and do not sandbox running processes. If creation stops partway through, inspect git worktree list before retrying.
+
+## Ask agents to edit isolated branches
+
+Use this for small changes to existing files in a trusted Git repository. Start with a local model. From the Ayllu directory, create a scratch repository and give the local agent one change.
+
+```sh
+demo=$(mktemp -d)
+git init -q "$demo/calculator"
+printf 'def total(x, y):\n    return x - y\n' > "$demo/calculator/math_demo.py"
+git -C "$demo/calculator" add math_demo.py
+git -C "$demo/calculator" commit -qm "Add calculator fixture"
+cat > "$demo/jobs.json" <<'JSON'
+{
+  "local": {
+    "file": "math_demo.py",
+    "goal": "Change return x - y to return x + y"
+  }
+}
+JSON
+.venv/bin/python engineering.py addition "$demo/jobs.json" --repo "$demo/calculator"
+git -C "$demo/calculator-ayllu/addition/local" diff
+git -C "$demo/calculator" status --short
+```
+
+Expect the operator to change in the first checkout and a clean status in the original. The CLI leaves edits unstaged on branch ayllu/addition/local. Review the diff and run your own tests before committing. Use a new task slug to retry and keep the earlier attempt for comparison.
+
+For parallel work, add entries keyed by codex, claude or gemini. Give each agent a distinct tracked file relative to the repository root. Each configured CLI receives the entire assigned file from the committed HEAD and the goal. Remote providers may charge for those requests. The local path uses Ollama and LangGraph, which saves prompts and responses in .state/graph.db.
+
+Each model proposes a single exact replacement. Ayllu checks that the old text occurs once, parses Python and JSON changes, runs git diff --check, and checks file ownership. Files must be regular UTF-8 text files of at most 32,000 bytes. These checks cannot establish behavioral correctness. A failed check returns exit code 1 and leaves the worktrees available for inspection. A failed agent does not cancel successful peers. The report includes provider usage when available. This command runs locally and does not submit a cluster plan or merge any branch.
