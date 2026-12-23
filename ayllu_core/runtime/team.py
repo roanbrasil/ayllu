@@ -28,9 +28,11 @@ def langchain_node(state):
 
     result = ChatOllama(
         model=state["model"],
-        **({"reasoning": False} if state["model"].startswith("nemotron-3-nano") else {}),
+        **(
+            {"reasoning": False} if state["model"].startswith("nemotron-3-nano") else {}
+        ),
         base_url=os.getenv("OLLAMA_HOST"),
-        num_thread=int(os.getenv("AYLLU_THREADS","0")) or None,
+        num_thread=int(os.getenv("AYLLU_THREADS", "0")) or None,
         temperature=0,
         num_predict=512,
         client_kwargs={"timeout": 120},
@@ -186,6 +188,11 @@ class Team:
             for e in rows
             if e["kind"] == "usage"
         ]
+        from ayllu_core.runtime.meter import estimate, rates
+
+        prices = rates()
+        for row in usage:
+            row["estimated_usd"] = estimate(row, prices)
         return {
             "backend": self.bus.backend,
             "room": self.bus.topic,
