@@ -50,7 +50,31 @@ def discuss(
     target: Literal["all", "claude", "codex", "gemini", "local"] = "all",
 ) -> dict[str, Any]:
     """Post a public message. Target is a routing hint, not privacy."""
-    return team.bus.send(args.agent, text, "message", thread, target)
+    return team.bus.send(args.agent, text, "message", thread, target,compact=True)
+
+
+@server.tool()
+def channel_send(
+    thread: str,
+    recipients: list[str],
+    text: str,
+    request: bool = False,
+    reply_to: int | None = None,
+) -> dict[str, Any]:
+    """Send to one or both peers. For a question use request. Reply to the originator with reply_to set to the question cursor. Shared topic, no confidentiality."""
+    from ayllu_core.coordination.channels import send
+
+    mission(thread)
+    return send(team.bus, thread, args.agent, recipients, text, request, reply_to)
+
+
+@server.tool()
+def channel_read(thread: str, members: list[str], after: int = 0) -> dict[str, Any]:
+    """Read a pair (include yourself) or the three-person multicast. Save after separately per channel, even for empty pages."""
+    from ayllu_core.coordination.channels import read
+
+    mission(thread)
+    return read(team.bus, thread, args.agent, members, after)
 
 
 @server.tool()
@@ -283,11 +307,15 @@ def mission_heartbeat(
 
 
 @server.tool()
-def goal_status(thread: str) -> dict[str, Any]:
+def goal_status(thread: str, compact: bool = False, offset: int = 0) -> dict[str, Any]:
     """Read this installation's project, evidence, open questions and review round."""
     from ayllu_core.coordination.goals import view
 
     with mission(thread).transaction() as state:
+        if compact:
+            from ayllu_core.coordination.channels import compact as summary
+
+            return summary(state, offset)
         return view(state)
 
 

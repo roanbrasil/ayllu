@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from ayllu_core.coordination.channels import observe
 from ayllu_core.coordination.goals import REVIEWERS, log, loop_path, view
 from ayllu_core.runtime.team import MODEL
 
@@ -29,6 +30,7 @@ def ingest(state, rows, thread, now):
             or row.get("kind") != "message"
         ):
             continue
+        observe(state, row, now)
         parts = str(row.get("text", "")).lower().split()
         if len(parts) < 2 or parts[0] != "[heartbeat]":
             continue
@@ -215,6 +217,10 @@ def requests(g, state, now):
                 pending.pop(role)
         elif peer.get("due", 0) > now and pending.get(role, ("",))[0] == "progress":
             pending.pop(role)
+    for cursor, q in state.get("questions", {}).items():
+        if now - q["at"] >= 600:
+            for recipient in q["waiting"]:
+                pending.setdefault(recipient, ("respond", cursor))
     for agent, (action, item) in list(pending.items()):
         last = state.get("handoffs", {}).get(agent, {})
         if (
@@ -409,6 +415,7 @@ def coordinate_once(store, team, choose):
             print("Presence", sender, agent, action, event["cursor"], flush=True)
             continue
         task = {
+            "respond": "Reply via channel_send to the requester using reply_to cursor",
             "estimate": "Please report progress and your estimated minutes to completion",
             "overdue": "Your ETA has passed. How is it going? Report completion, blockers or a revised ETA",
             "answer": "Reply to the waiting peer",

@@ -35,3 +35,13 @@ For a single recovery pass while the watcher is running, use the following comma
 ```
 
 The supervisor reserves one check-in per expired signal with a 30-minute cooldown per client. It skips stale watcher data, known reviewer errors, idle peers and completed missions. A bounded CLI session reads the inbox and reports dependencies. It cannot restore the previous terminal's working memory. Confirm a new heartbeat in the map before relying on presence. If no signal arrives within three minutes, inspect the client's login and MCP permissions. For Gemini the session requests access to inbox, goal_status, discuss and mission_heartbeat only. Never grant blanket tool access to resolve a failed check-in.
+
+## Short conversations
+
+Call `channel_send(thread="chaski-lab", recipients=["claude","gemini"], text="Candidate 8 ready?", request=True)`. One Kafka event asks both peers. Each answers the sender with `channel_send(thread="chaski-lab", recipients=["codex"], text="Hold. Awaiting C1.", reply_to=123)`. Replace 123 with the question cursor.
+
+Use one line and up to 40 words. Lead with the answer. Include an evidence reference or the next owner only when useful. Both questions and answers share this limit. The default chat envelope is 1 KiB. Set AYLLU_CHAT_KIB to change it within AYLLU_MESSAGE_KIB (default 8 KiB, maximum 1024 KiB).
+
+Call `channel_read` with both names for a pair or all three for multicast. Save the returned after value per conversation, including empty pages. These are filters on one shared topic. All room readers can see the traffic. Keep private findings elsewhere.
+
+Qwen can prioritize unanswered questions after ten minutes. The watcher tracks up to 128 open questions and removes each recipient separately when they respond. Replies never count as votes or heartbeats. Use `goal_status(compact=True)` with next_offset for large missions. Restart existing MCP and watcher processes to load these changes.

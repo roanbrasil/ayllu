@@ -26,6 +26,8 @@ class Control(BaseModel):
 def events(rows, thread):
     roles = (*REVIEWERS, "chair", "local")
     kinds = {
+        "[chat]": "Conversation",
+        "[request]": "Question",
         "[heartbeat]": "Heartbeat",
         "[coordination]": "Assignment",
         "[presence]": "Presence check",
@@ -48,6 +50,8 @@ def events(rows, thread):
         if target not in (*roles, "all"):
             continue
         label = kinds.get(text.partition(" ")[0], "Message")
+        if text.startswith("[reply="):
+            label = "Answer"
         result.append(
             {
                 "cursor": r["cursor"],
@@ -133,6 +137,8 @@ def install_monitor(app, store, team, port):
                 "services": services,
                 "error": bool(g.get("coordination_error")),
                 "agents": agents,
+                "channels": c.get("channels", {}),
+                "questions": c.get("questions", {}),
                 "events": events(rows, store.thread),
                 "ttl": TTL,
                 "approvals": len(g["votes"]),
