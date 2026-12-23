@@ -82,6 +82,27 @@ class SessionTests(unittest.TestCase):
                 self.assertFalse(renew(self.store, self.bus, "codex", 1, "x", 1300))
         self.bus.send.assert_not_called()
 
+    def test_blocked_ping_does_not_reset_delay(self):
+        self.send("[heartbeat] blocked", 1200)
+        self.state.update(checked=1200)
+        self.assertFalse(reserve(self.g, "codex", 1200))
+        self.send("[session] 2", 1450)
+        self.state.update(checked=1500)
+        self.assertTrue(reserve(self.g, "codex", 1500))
+        self.g["reconnect"]["codex"]["status"] = "review_received"
+        self.state.update(checked=2400)
+        self.assertFalse(reserve(self.g, "codex", 2400))
+
+    def test_legacy_probe_upgrade_once(self):
+        self.state.update(checked=2000)
+        self.assertTrue(reserve(self.g, "codex", 2000))
+        old = self.g["reconnect"]["codex"]
+        old.pop("review")
+        old["status"] = "mcp_connected_resume_worker"
+        self.state.update(checked=3000)
+        self.assertTrue(reserve(self.g, "codex", 3000))
+        self.assertFalse(reserve(self.g, "codex", 3000))
+
     def test_retry_budget(self):
         self.state.update(checked=2000)
         for now in (2000, 2180, 2540):
