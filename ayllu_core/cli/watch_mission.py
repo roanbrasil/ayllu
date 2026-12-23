@@ -7,6 +7,12 @@ import subprocess
 import time
 
 from ayllu_core.cli.guardian import unlocked
+from ayllu_core.coordination.client_recovery import (
+    inspect_clients,
+    launch_clients,
+    mapping,
+    recover_clients,
+)
 from ayllu_core.coordination.goals import REVIEWERS, Goals, digest, view
 from ayllu_core.coordination.pulse import bottlenecks, reassign_overdue
 
@@ -46,17 +52,23 @@ def assess(g, previous, now, threshold=1800):
 
 def recover(g, state, now):
     for agent in (*REVIEWERS, "local"):
-        if g["errors"].get(agent) not in (
+        attempt = g["attempts"].get(agent, {})
+        interrupted = (
+            agent not in g["errors"]
+            and attempt.get("token")
+            and attempt.get("retry_at")
+        )
+        if not interrupted and g["errors"].get(agent) not in (
             "TimeoutError",
             "ConnectionError",
             "ConnectTimeout",
             "ReadTimeout",
         ):
             continue
-        attempt = g["attempts"].get(agent, {})
         if (
             attempt.get("count", 0) < 3
             or agent in state["retries"]
+            or g.get("recovery_rounds", {}).get(agent) == g["round"]
             or now < attempt.get("retry_at", 0) + 600
         ):
             continue
@@ -64,12 +76,24 @@ def recover(g, state, now):
             continue
         state["retries"][agent] = now
         # Allow one extra attempt by the existing monitor after its circuit cooled down.
+        g.setdefault("recovery_rounds", {})[agent] = g["round"]
+        attempt.pop("token", None)
         attempt["count"] = 2
-        g["errors"].pop(agent)
+        g["errors"].pop(agent, None)
         print("Retry requested", agent, flush=True)
 
 
 def start_failed_unit():
+    try:
+        return _start_failed_unit()
+    except (OSError, subprocess.SubprocessError):
+        print(
+            "Guardian recovery unavailable. Check the user service manager.", flush=True
+        )
+        return False
+
+
+def _start_failed_unit():
     result = subprocess.run(
         ["systemctl", "--user", "is-failed", "ayllu-guardian.service"],
         check=False,
@@ -159,8 +183,15 @@ def main():
         action="store_true",
         help="Offer an overdue draft to a different reviewer once",
     )
+    parser.add_argument(
+        "--recover-unit", type=mapping, action="append", default=[], metavar="ROLE=UNIT"
+    )
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
+    if len(dict(args.recover_unit)) != len(args.recover_unit) or len(
+        {u for _, u in args.recover_unit}
+    ) != len(args.recover_unit):
+        parser.error("Configure each reviewer and service only once")
     if args.review_minutes < 1:
         parser.error("Review threshold must be positive")
     store = Goals(args.room, args.thread)
@@ -178,6 +209,15 @@ def main():
                     args.reroute_overdue,
                 ):
                     return
+                if args.recover_unit:
+                    inspected = list(inspect_clients(args.recover_unit))
+                    with store.transaction() as g:
+                        starts = (
+                            recover_clients(g, inspected)
+                            if g["live"] and view(g)["status"] != "production_ready"
+                            else []
+                        )
+                    launch_clients(store, starts)
                 if args.qwen:
                     from ayllu_core.coordination.pulse import coordinate
                     from ayllu_core.runtime.team import Team
