@@ -46,9 +46,10 @@ Append `--cluster` to the arguments of an Ayllu MCP server and restart the clien
 1. “Use discover_agents to list current skills.”
 2. “Use plan_tasks to propose the smallest set of boundary changes. Show the dependencies.” Alternatively, “Use plan_batch with the fields of examples/batch.json.”
 3. “Use submit_plan with the reviewed steps and their source payloads.”
-4. “Use fleet_status and plan_results to check completion and show verified artifacts.”
+4. Open [Mission Control](http://127.0.0.1:18788), expand the pending plan, inspect every payload and dependency, then approve or decline the entire plan.
+5. “Use fleet_status and plan_results to check completion and show verified artifacts.”
 
-Submitting a plan starts work and each submission creates a new plan. The MCP client never supplies executable command lines. Only run locally trusted adapters and verifiers.
+Each submission creates a new plan. MCP submit_plan waits for review. The operator CLI starts work immediately with submit. Use review instead to require the same dashboard decision. The MCP client never supplies executable command lines. Only run locally trusted adapters and verifiers.
 
 ## Separate hosts
 
@@ -94,3 +95,38 @@ AYLLU_TEST_DB=1 .venv/bin/python -m unittest
 ```
 
 The integration tests use dedicated rooms. The failover drill starts two coordinators and two agents, kills the current owner during execution, and checks that its replacement finishes the dependent plan with one execution per step. The drill requires both brokers, PostgreSQL and the compiled Go worker. It leaves the generated room history available for inspection.
+
+## How a decision travels through the fleet
+
+Run `.venv/bin/python fleet.py review examples/plan.json` and open Mission Control. While the plan waits for review, no coordinator can claim it. The first decision applies to the whole plan. Declining it is final. Submit a new plan to change the scope. The dashboard trusts the local machine and has no user accounts. Keep it on loopback. A process with database access or operator CLI access can submit work directly.
+
+Select an executed step to see the Contract Net ranking. The score is (verified passes + twice the bid confidence) / (verified attempts + 2). A bidder may return `"requires":["source"]` for a top-level payload key. The manager excludes proposals with missing or malformed requirements. On equal scores it prefers fewer context items, then sorts by agent name. The selected agent can differ from the top bidder if the first attempt fails.
+
+Ask an MCP client to call `recall_verified(kind="boundary", search="gateway")`. The shared PostgreSQL history returns the ten most recent accepted jobs whose goals contain the search text. Each artifact preview is limited to 4,000 characters. Treat previews as data. All agents with access to the room can read these results.
+
+## Compare local models
+
+```sh
+.venv/bin/python fleet.py route patch
+.venv/bin/python fleet.py run-best patch
+```
+
+The first command ranks local models without inference. The second runs the selected model on the patch fixture and records the outcome. MCP exposes the ranking as recommend_model. The three supported tasks are order, reverse and patch. Planning and external coding clients keep their configured models.
+
+For each task, the last 30 days of completed checks contribute to (passes + 1) / (attempts + 2). Errors and timeouts count as unsuccessful attempts. Interrupted checks are excluded. Ties favor more observations, then lower average latency. A model without evidence starts at 0.5. Inspect the sample counts before trusting a small difference.
+
+## Kubernetes workers
+
+Build the image from the repository root. The chart starts two coordinators and one Node.js worker. It includes the Ruby verifier. The dashboard and MCP clients run separately. Supply an existing PostgreSQL database and a reachable Chaski or Kafka broker. Prepare a Kubernetes Secret named ayllu-db containing the AYLLU_DATABASE_URL key in the release namespace.
+
+```sh
+docker build -t ayllu:dev .
+kind load docker-image ayllu:dev --name YOUR_CLUSTER
+helm upgrade --install demo charts/ayllu --wait
+kubectl exec deployment/demo-node -c fleet -- python fleet.py status
+kubectl exec deployment/demo-node -c fleet -- python fleet.py submit examples/plan.json
+```
+
+For a remote cluster, publish a versioned image to your registry and set image accordingly. Override coordinators, room, chaskiURL or databaseSecret as needed. For Kafka use `--set broker=kafka --set kafkaBootstrap=kafka:9092`. Pass matching broker and room flags to CLI commands. Use a short lowercase release name so pod names fit the 64-character registry limit.
+
+The chart uses soft placement across hosts. A single worker limits capacity. Use a distinct registered name and configured adapter for each additional worker. Database replication, broker availability and failover between hosts remain infrastructure responsibilities.

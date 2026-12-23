@@ -118,6 +118,30 @@ def validate(steps, skills):
     return steps
 
 
+def rank_models(rows, models):
+    evidence = {(r["kind"], r["model"]): r for r in rows}
+    routes = {}
+    for kind in ("order", "reverse", "patch"):
+        options = []
+        for model in models:
+            row = evidence.get((kind, model), {})
+            n, w = row.get("attempts", 0), row.get("wins", 0)
+            options.append(
+                {
+                    "model": model,
+                    "attempts": n,
+                    "wins": w,
+                    "score": (w + 1) / (n + 2),
+                    "latency": row.get("latency"),
+                }
+            )
+        routes[kind] = sorted(
+            options,
+            key=lambda r: (-r["score"], -r["attempts"], r["latency"] or float("inf")),
+        )
+    return routes
+
+
 class Cluster:
     def __init__(self, room):
         self.room = room
@@ -141,7 +165,7 @@ class Cluster:
     def skills(self):
         return sorted({kind for a in self.agents().values() for kind in a["skills"]})
 
-    def submit(self, steps):
+    def submit(self, steps, review=False):
         validate(steps, self.skills())
         plan = "plan-" + uuid.uuid4().hex
         ids = {}
@@ -153,8 +177,8 @@ class Cluster:
                     k: step.get(k) for k in ("kind", "goal", "acceptance", "payload")
                 }
                 db.execute(
-                    """INSERT INTO ay_jobs(room,id,plan,step,deps,data)
-                  VALUES(%s,%s,%s,%s,%s,%s)""",
+                    """INSERT INTO ay_jobs(room,id,plan,step,deps,data,status)
+                  VALUES(%s,%s,%s,%s,%s,%s,%s)""",
                     (
                         self.room,
                         job,
@@ -162,9 +186,38 @@ class Cluster:
                         step["id"],
                         [ids[d] for d in step.get("depends", [])],
                         Jsonb({"task": task, "effects": {}}),
+                        "pending" if review else "queued",
                     ),
                 )
         return {"plan": plan, "jobs": ids}
+
+    def decide(self, plan, approve):
+        return self.query(
+            """WITH scope AS (SELECT %s::text r) UPDATE ay_jobs SET status=%s,updated=now(),
+          data=data || jsonb_build_object('review',%s::text,'reviewed_at',now())
+          FROM scope WHERE room=scope.r AND plan=%s AND status='pending' RETURNING id""",
+            "queued" if approve else "declined",
+            "approved" if approve else "declined",
+            plan,
+        )
+
+    def memory(self, kind, search=""):
+        return self.query(
+            """SELECT plan,step,updated,data->'task'->>'goal' goal,
+          data->'result'->>'worker' worker,left(data->'result'->>'artifact',4000) artifact
+          FROM ay_jobs WHERE room=%s AND status='accepted' AND data->'task'->>'kind'=%s
+          AND strpos(lower(data->'task'->>'goal'),lower(%s))>0 ORDER BY updated DESC LIMIT 10""",
+            kind,
+            search,
+        )
+
+    def routes(self):
+        from council import LOCAL
+
+        rows = self.query("""SELECT kind,model,count(*) attempts,count(*) FILTER(WHERE status='passed') wins,
+             avg(elapsed_ms)::int latency FROM ay_evals WHERE room=%s AND started>now()-interval '30 days'
+             AND status IN ('passed','rejected','timeout','error') GROUP BY kind,model""")
+        return rank_models(rows, [model for _, model in LOCAL])
 
     def claim(self, name):
         with pool().connection() as db:
@@ -212,8 +265,11 @@ class Cluster:
     def snapshot(self):
         return {
             "nodes": self.nodes(),
+            "routes": self.routes(),
+            "pending": self.query("""SELECT plan, jsonb_object_agg(step,jsonb_build_object('task',data->'task','dependencies',deps,'id',id)) steps
+                FROM ay_jobs WHERE room=%s AND status='pending' GROUP BY plan ORDER BY min(updated) LIMIT 20"""),
             "jobs": self.query("""SELECT id,plan,step,deps,owner,epoch,status,updated,
-                data->'task'->>'goal' goal,data->'result'->>'worker' worker,data->>'error' error
+                data->'task'->>'goal' goal,data->'result'->>'worker' worker,data->>'error' error,data->'bids' bids,data->'requirements' requirements,data->>'review' review
                 FROM ay_jobs WHERE room=%s ORDER BY updated DESC LIMIT 100"""),
             "evals": self.query("""SELECT suite,model,kind,status,elapsed_ms,tokens,started
                 FROM ay_evals WHERE room=%s ORDER BY started DESC LIMIT 100"""),

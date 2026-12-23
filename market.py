@@ -237,6 +237,7 @@ def _round(team, config, cp, invoke, store):
         bids = cp.data["bids"]
     else:
         bids = []
+        requirements = {}
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
             jobs = {
                 pool.submit(request, v["command"], "bid", a, **abstract): a
@@ -249,6 +250,21 @@ def _round(team, config, cp, invoke, store):
                     if result.get("decision") in ("busy", "ineligible", "low_ranking"):
                         emit("refusal", result["decision"], agent)
                         continue
+                    required = result.get("requires", [])
+                    if (
+                        not isinstance(required, list)
+                        or len(required) > 16
+                        or any(
+                            not isinstance(key, str) or not 1 <= len(key) <= 64
+                            for key in required
+                        )
+                        or len(set(required)) != len(required)
+                    ):
+                        raise ValueError("Invalid requirements")
+                    if not set(required).issubset(task.get("payload") or {}):
+                        emit("refusal", "Required context unavailable", agent)
+                        continue
+                    requirements[agent] = len(required)
                     p = result.get("confidence")
                     if (
                         result.get("decision") != "bid"
@@ -263,10 +279,12 @@ def _round(team, config, cp, invoke, store):
                 score = (2 * p + h.get("passed", 0)) / (2 + h.get("attempts", 0))
                 bids.append((-score, agent))
                 emit("bid", f"Confidence {p:.2f} · score {score:.3f}", agent)
-        cp.save("ranked", bids=bids)
+        cp.save("ranked", bids=bids, requirements=requirements)
     if not bids:
         return finish("no_bids")
-    for index, (_, agent) in enumerate(sorted(bids)[:2]):
+    counts = cp.data.get("requirements", {})
+    ranked = sorted(bids, key=lambda bid: (bid[0], counts.get(bid[1], 0), bid[1]))
+    for index, (_, agent) in enumerate(ranked[:2]):
         attempt = index + 1
         emit("reaward" if index else "award", agent)
         try:

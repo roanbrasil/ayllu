@@ -40,6 +40,22 @@ class MarketTests(unittest.TestCase):
 
         return run(self.team, CONFIG, TASK, adapter, self.db, self.journal)
 
+    def test_context_requirements(self):
+        for required in (["private"], ["missing"], ["private", "private"], "invalid"):
+            with self.subTest(required=required):
+
+                def reply(agent, msg, required=required):
+                    return {
+                        "decision": "bid",
+                        "confidence": 0.8,
+                        "requires": required if agent == "a" else [],
+                        "artifact": "ok",
+                        "passed": True,
+                        "comment": "ok",
+                    }
+
+                self.assertEqual(self.launch(reply)["worker"], "b")
+
     def test_failover(self):
         def reply(agent, msg):
             if msg["stage"] == "execute" and agent == "a":

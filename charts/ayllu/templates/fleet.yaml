@@ -1,0 +1,71 @@
+{{- $v := .Values }}
+{{- range $name := prepend $v.agents "coordinator" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-{{ $name }}
+spec:
+  replicas: {{ if eq $name "coordinator" }}{{ $v.coordinators }}{{ else }}1{{ end }}
+  {{ if ne $name "coordinator" }}strategy: {type: Recreate}{{ end }}
+  selector:
+    matchLabels:
+      app: {{ $.Release.Name }}-{{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $.Release.Name }}-{{ $name }}
+    spec:
+      automountServiceAccountToken: false
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: {{ $.Release.Name }}-{{ $name }}
+      initContainers:
+        - name: schema
+          image: {{ $v.image | quote }}
+          args: ["init"]
+          env:
+            - name: AYLLU_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $v.databaseSecret }}
+                  key: AYLLU_DATABASE_URL
+      containers:
+        - name: fleet
+          image: {{ $v.image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+          env:
+            - name: AYLLU_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $v.databaseSecret }}
+                  key: AYLLU_DATABASE_URL
+            - name: POD
+              valueFrom:
+                fieldRef: {fieldPath: metadata.name}
+            - name: CHASKI_URL
+              value: {{ $v.chaskiURL | quote }}
+            - name: KAFKA_BOOTSTRAP
+              value: {{ $v.kafkaBootstrap | quote }}
+            - name: AYLLU_EMBED
+              value: "off"
+          args:
+            {{- if eq $name "coordinator" }}
+            - coordinator
+            - "$(POD)"
+            {{- else }}
+            - agent
+            - {{ $name | quote }}
+            {{- end }}
+            - --broker
+            - {{ $v.broker | quote }}
+            - --room
+            - {{ $v.room | quote }}
+{{ end }}

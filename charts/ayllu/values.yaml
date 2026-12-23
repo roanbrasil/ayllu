@@ -1,0 +1,8 @@
+image: ayllu:dev
+coordinators: 2
+room: studio
+broker: chaski
+chaskiURL: http://chaski:18087
+kafkaBootstrap: kafka:9092
+databaseSecret: ayllu-db
+agents: [node]

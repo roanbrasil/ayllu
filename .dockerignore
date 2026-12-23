@@ -1,0 +1,6 @@
+*
+!*.py
+!policy.json
+!requirements.txt
+!examples
+!examples/**

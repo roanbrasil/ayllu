@@ -52,7 +52,9 @@ def stages(goal, skills):
                 skill
                 for skill in skills
                 if re.search(
-                    r"(?<![\w.-])" + re.escape(skill) + r"(?![\w-])", part, re.IGNORECASE
+                    r"(?<![\w.-])" + re.escape(skill) + r"(?![\w-])",
+                    part,
+                    re.IGNORECASE,
                 )
             ]
             if len(matches) != 1:
@@ -101,11 +103,11 @@ Available skills: """
     return validate(safe, skills)
 
 
-def evaluate(team):
+def evaluate(team, models=LOCAL, kinds=("order", "reverse", "patch")):
     c = Cluster(team.key)
     suite = "eval-" + uuid.uuid4().hex[:12]
-    for _, model in LOCAL:
-        for kind in ("order", "reverse", "patch"):
+    for _, model in models:
+        for kind in kinds:
             run = suite + "-" + uuid.uuid4().hex[:8]
             c.query(
                 "INSERT INTO ay_evals(room,suite,model,kind) VALUES(%s,%s,%s,%s)",
@@ -176,6 +178,9 @@ def main():
             "schedule",
             "monitor",
             "eval",
+            "review",
+            "route",
+            "run-best",
             "retry",
         ],
     )
@@ -201,12 +206,32 @@ def main():
     ):
         p.error("Supply a name, plan file, goal, schedule interval or paused job ID")
     c = Cluster(args.broker + "-ayllu-" + args.room)
+    if role in ("review", "route", "run-best") and not value:
+        p.error("Supply a plan file or evaluation kind")
     if role == "agent":
         return serve_agent(
             c, value, json.loads(args.config.read_text())["agents"][value]
         )
     if role == "status":
         result = c.snapshot()
+    elif role == "review":
+        result = c.submit(json.loads(Path(value).read_text()), review=True)
+    elif role in ("route", "run-best"):
+        options = c.routes().get(value)
+        if not options:
+            p.error("Choose order, reverse or patch")
+        result = {"ranking": options}
+        if role == "run-best":
+            team = Team(args.broker, args.room, args.engine)
+            with connect() as db:
+                if not db.execute(
+                    "SELECT pg_try_advisory_lock(hashtext(%s)) AS ok",
+                    ("eval:" + team.key,),
+                ).fetchone()["ok"]:
+                    raise RuntimeError("Evaluation already running")
+                result["suite"] = evaluate(
+                    team, [("local", options[0]["model"])], [value]
+                )
     elif role == "results":
         result = c.results(value)
     elif role == "batch":

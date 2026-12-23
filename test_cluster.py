@@ -97,3 +97,36 @@ class Integration(unittest.TestCase):
         tick(team)
         tick(team)
         evaluate.assert_called_once()
+
+    def test_review_gate(self):
+        c = self.c
+        with presence(c, "go", "agent", {"skills": ["boundary"]}):
+            for allowed in (False, True):
+                plan_id = c.submit([TASK], review=True)["plan"]
+                self.assertIsNone(c.claim("a"))
+                self.assertEqual(c.snapshot()["pending"][0]["plan"], plan_id)
+                self.assertTrue(c.decide(plan_id, allowed))
+                self.assertFalse(c.decide(plan_id, not allowed))
+                self.assertEqual(bool(c.claim("a")), allowed)
+
+    def test_recall(self):
+        c = self.c
+        with presence(c, "go", "agent", {"skills": ["boundary"]}):
+            c.submit([TASK])
+            job = c.claim("a")
+            self.assertFalse(c.memory("boundary"))
+            job["data"]["result"] = {"artifact": "verified"}
+            c.touch(job, job["data"], "accepted")
+            self.assertEqual(c.memory("boundary")[0]["artifact"], "verified")
+            self.assertFalse(c.memory("boundary", "not found"))
+
+    def test_routes(self):
+        from council import LOCAL
+
+        for model, status in zip(LOCAL, ["timeout", "passed"]):
+            self.c.query(
+                "INSERT INTO ay_evals(room,suite,kind,model,status) VALUES(%s,'t','patch',%s,%s)",
+                model[1],
+                status,
+            )
+        self.assertEqual(self.c.routes()["patch"][0]["wins"], 1)

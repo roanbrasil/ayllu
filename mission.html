@@ -33,15 +33,21 @@ button:hover,button:focus-visible{border-color:var(--purple);color:var(--purple)
 footer{padding-top:25px;padding-bottom:40px;color:var(--dim)}.bar{display:flex;gap:4px;margin:12px 0 20px}.bar span{height:6px;flex:1;border-radius:3px;background:#b8adf1}.bar span.passed{background:#10b795}.bar span.rejected,.bar span.timeout,.bar span.error,.bar span.interrupted{background:#eb7962}
 @media(max-width:900px){.columns{grid-template-columns:100%;gap:0}.stats{grid-template-columns:repeat(2,1fr)}nav{padding-block:16px}nav div{gap:13px}}
 @media(max-width:580px){section,.stat{padding:15px}nav div{font-size:13px}nav{gap:12px}.stats{gap:8px}.stat b{font-size:24px}.hero{padding-top:15px}.controls,select,input{width:100%}#board{padding:12px;flex-direction:column;align-items:stretch}.arrow{transform:rotate(90deg);align-self:center;line-height:1}}
+#reviews pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto;padding:14px;background:#f3f5fc}
+#reviews button{margin:10px 8px 0 0}
+#reviews button:first-of-type{background:#4939bc;color:white}
+#routes{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+#routes article{border-left:3px solid var(--purple);padding-left:14px;overflow-wrap:anywhere}
+#routes small{display:block;margin:6px 0}
 </style></head>
 <body><header><nav><a class="brand" href="/"><img alt="" src="/logo">Ayllu</a>
 <div><a href="#plans">Plans</a><a href="#registry">Registry</a><a href="#evals">Evaluations</a><a href="/activity">Activity ↗</a></div>
 <small id="status" role="status">Connecting…</small></nav>
 <div class="hero"><div><div class="tag">Operations / 02</div><h1>Mission Control</h1></div><small id="clock"></small></div></header>
 <main><div id="stats" class="stats"></div>
-<div class="columns"><section id="plans"><div class="section"><h2>Execution plan</h2><select aria-label="Select plan" id="choose"></select></div><div id="board"></div><div id="details"></div></section>
+<section hidden id="reviews"></section><div class="columns"><section id="plans"><div class="section"><h2>Execution plan</h2><select aria-label="Select plan" id="choose"></select></div><div id="board"></div><div id="details"></div></section>
 <section id="registry"><div class="section"><h2>Registry</h2><small>12s lease</small></div><div id="nodes"></div></section></div>
-<section id="evals"><div class="section"><div><h2>Model evaluations</h2><small id="schedule"></small></div><div class="controls"><input type="search" id="search" aria-label="Filter evaluations" placeholder="Filter by model or task"><select id="result" aria-label="Filter by verdict"><option value="">All results</option><option>passed</option><option>rejected</option><option>error</option><option>timeout</option><option>interrupted</option><option>running</option></select></div></div><div class="bar" id="bar"></div><div class="scroll"><table><thead><tr><th>Model</th><th>Task</th><th>Verdict</th><th>Tokens</th><th>Duration</th><th>Started</th></tr></thead><tbody id="rows"></tbody></table></div><p class="muted" id="empty"></p></section>
+<section id="routing" hidden><div class="section"><h2>Local model routing</h2><small>Last 30 days</small></div><div id="routes"></div></section><section id="evals"><div class="section"><div><h2>Model evaluations</h2><small id="schedule"></small></div><div class="controls"><input type="search" id="search" aria-label="Filter evaluations" placeholder="Filter by model or task"><select id="result" aria-label="Filter by verdict"><option value="">All results</option><option>passed</option><option>rejected</option><option>error</option><option>timeout</option><option>interrupted</option><option>running</option></select></div></div><div class="bar" id="bar"></div><div class="scroll"><table><thead><tr><th>Model</th><th>Task</th><th>Verdict</th><th>Tokens</th><th>Duration</th><th>Started</th></tr></thead><tbody id="rows"></tbody></table></div><p class="muted" id="empty"></p></section>
 </main><footer>Developed by <a href="https://daath.ai">daath.ai</a> · Recent 100 jobs and evaluations</footer>
 <script>
 const $=id=>document.getElementById(id)
@@ -71,6 +77,12 @@ function renderPlan(){
  add(details,'small',active.id)
  add(details,'p',active.goal)
  add(details,'small','Requires '+(active.deps.map(id=>get(id)?.step||id).join(', ')||'no prerequisites')+' · Ownership round '+active.epoch)
+ if(active.review)add(details,'p','Operator decision · '+active.review)
+ if(active.bids?.length){
+ add(details,'p','Contract Net · ranked bids')
+ for(const [score,name] of [...active.bids].sort((a,b)=>a[0]-b[0]||(active.requirements?.[a[1]]||0)-(active.requirements?.[b[1]]||0)||a[1].localeCompare(b[1])))
+ add(details,'div',name+' · '+(-score).toFixed(3)+(active.requirements?' · context items '+active.requirements[name]:'')+(active.worker===name?' · selected':''))
+ }
  if(active.error)add(details,'p',active.error,'muted')
  const link=add(details,'a','Inspect decisions →','pill');link.href='/activity?thread='+encodeURIComponent(active.id);link.style.display='block';link.style.width='fit-content';link.style.marginTop='12px'
 }
@@ -89,7 +101,43 @@ function renderEvals(){
  const s=state.schedule[0]
  $('schedule').textContent=s?.enabled?'Every '+s.interval_s/60+' min · Next due '+when(s.due):'On demand · Schedule disabled'
 }
+function decisions(){
+ const queue=$('reviews')
+ queue.hidden=!state.pending?.length
+ const key=JSON.stringify(state.pending?.map(p=>p.plan))
+ if(queue.dataset.key!==key){
+ queue.dataset.key=key
+ queue.replaceChildren()
+ add(queue,'h2','Awaiting review')
+ for(const item of state.pending||[]){
+ const box=add(queue,'details')
+ add(box,'summary',Object.keys(item.steps).length+' steps · '+item.plan)
+ add(box,'pre',JSON.stringify(item.steps,null,2))
+ for(const action of ['approve','decline']){
+ const b=add(box,'button',action==='approve'?'Approve and queue':'Decline')
+ b.onclick=async()=>{
+ if(!confirm(b.textContent+' '+item.plan+'?'))return
+ b.disabled=true
+ try{
+ const res=await fetch('/review/'+item.plan+'/'+action,{method:'POST',headers:{'X-Ayllu':'review'}})
+ if(!res.ok)throw Error()
+ box.remove()
+ }catch{b.disabled=false;alert('Decision unavailable. Refresh to check current status.')}
+ }
+ }
+ }
+ }
+ $('routing').hidden=!state.routes
+ $('routes').replaceChildren()
+ for(const [kind,options] of Object.entries(state.routes||{})){
+ const card=add($('routes'),'article')
+ add(card,'small',kind.toUpperCase())
+ add(card,'b',options[0].model)
+ for(const r of options)add(card,'small',r.model+' · '+r.wins+'/'+r.attempts+' passed · score '+r.score.toFixed(2))
+ }
+}
 function render(){
+ decisions()
  const live=state.nodes.filter(n=>n.live),accepted=state.jobs.filter(j=>j.status==='accepted').length
  $('stats').replaceChildren()
  for(const [title,num] of [['Coordinators',live.filter(n=>n.role==='coordinator').length],['Online agents',live.filter(n=>n.role==='agent').length],['Jobs accepted',accepted+' / '+state.jobs.length],['Checks passed',state.evals.filter(r=>r.status==='passed').length+' / '+state.evals.filter(r=>r.status!=='running').length]]){
