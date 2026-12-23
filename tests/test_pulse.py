@@ -175,3 +175,12 @@ class PulseTests(unittest.TestCase):
         self.assertFalse(requests(self.g, self.state, 3000))
         self.signal("[heartbeat] idle")
         self.assertIn("codex", requests(self.g, self.state, 3001))
+
+    def test_multiple_waiting_targets(self):
+        self.signal("[heartbeat] waiting codex,claude ack=530", "gemini")
+        self.assertEqual(
+            requests(self.g, self.state, 3001),
+            {"codex": ("answer", "gemini"), "claude": ("answer", "gemini")},
+        )
+        self.signal("[heartbeat] waiting codex,gemini", "gemini")
+        self.assertEqual(self.state["peers"]["gemini"]["target"], "codex,claude")

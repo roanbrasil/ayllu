@@ -35,11 +35,14 @@ def ingest(state, rows, thread, now):
         target = None
         if len(parts) >= 3 and mode in ("waiting", "blocked"):
             peer = parts[2].rstrip(".,:;")
-            if peer in REVIEWERS:
-                target = peer
+            peers = peer.split(",")
+            if len(peers) <= len(REVIEWERS) and all(
+                name in REVIEWERS for name in peers
+            ):
+                target = ",".join(dict.fromkeys(peers))
         if (
             mode not in ("working", "waiting", "blocked", "idle")
-            or (target and (target not in REVIEWERS or target == sender))
+            or (target and sender in target.split(","))
             or (mode == "waiting" and not target)
         ):
             continue
@@ -188,7 +191,9 @@ def requests(g, state, now):
                 pending.setdefault(owner, ("clarify", key))
     for role, h in state["peers"].items():
         if now - h["at"] < TTL and h["mode"] in ("waiting", "blocked") and h["target"]:
-            pending[h["target"]] = ("answer", role)
+            for recipient in h["target"].split(","):
+                if recipient in REVIEWERS:
+                    pending[recipient] = ("answer", role)
     for role, peer in state["peers"].items():
         action = followup(peer, now)
         if action:
