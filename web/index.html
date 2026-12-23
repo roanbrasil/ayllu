@@ -306,6 +306,7 @@ function render(snapshot){
   avatar(article,e.agent)
   const body=add(article,'div','','content'),head=add(body,'div','','identity')
   add(head,'strong',nameOf(e.agent));add(head,'small','→ '+nameOf(e.target))
+  if(e.agent==='local'&&e.kind==='message')add(head,'span','Unverified','tag')
   if(e.kind!=='message')add(head,'span',e.kind.replaceAll('_',' '),'tag')
   if(issues.has(e))add(head,'span',issues.get(e),'alert')
   const time=add(head,'time',clock(e));time.title=new Date(e.timestamp*1000).toLocaleString()
