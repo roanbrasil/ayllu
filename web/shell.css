@@ -69,3 +69,5 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--accent)}
 .monitor #scene .node{font-size:12px}
 #top .brand{font-size:20px}
 }
+:root[data-theme=dark] #top .brand img{filter:brightness(1.2) saturate(1.05)}
+:root[data-theme=light] #top .brand img{filter:brightness(.94)}
