@@ -14,6 +14,10 @@ textarea{width:100%;font:inherit;padding:12px;border:1px solid #b9c3d7;border-ra
 button{background:#543bcc;color:white;border:0;border-radius:9px;font:inherit;padding:11px 17px;cursor:pointer}
 .line{padding:13px 0;border-top:1px solid #e7ebf4}
 @media(max-width:680px){.grid{grid-template-columns:1fr;gap:0}body{padding:12px}}
+summary{cursor:pointer;font-weight:650;color:#543bcc}
+input,select{font:inherit;width:100%;margin:5px 0 14px;padding:9px;border:1px solid #b9c3d7;border-radius:8px}
+#feature label{flex:1;min-width:130px}
+.secondary{background:#ece8ff;color:#4b3aa8;padding:6px 12px}
 </style>
 <nav><a id="back" href="/activity"><img src="/logo" alt="">Ayllu / Mission Control</a><small id="sync" role="status">Connecting…</small></nav>
 <h1>Release review</h1><small id="project"></small>
@@ -22,6 +26,14 @@ button{background:#543bcc;color:white;border:0;border-radius:9px;font:inherit;pa
 <label>Acceptance criteria · one per line<textarea id="criteria" rows="7" required placeholder="State a measurable check for each requirement."></textarea></label>
 <p id="notice"></p><small>Keep private findings in your private reporting channel. Each thread has one fixed goal.</small>
 <br><button>Create goal</button><p id="error" role="alert"></p></section></form>
+<section id="composer" hidden><details id="editor"><summary>+ Add a roadmap feature</summary>
+<form id="feature">
+<label>Outcome<textarea required name="text" rows="2" maxlength="400" placeholder="What should the next change achieve?"></textarea></label>
+<div class="row"><label>Owner<select name="owner"><option value="team">Team</option><option>codex</option><option>gemini</option><option>claude</option><option value="all">All</option></select></label>
+<label>Issue reference (optional)<input name="issue" maxlength="120" placeholder="#42"></label></div>
+<small>Changing scope clears previous votes. Keep sensitive details private.</small>
+<p><button>Save feature</button> <button type="reset" class="secondary">Cancel</button></p>
+<p role="alert" id="featureError"></p></form></details><small role="status" id="saved"></small></section>
 <main id="review"></main>
 <script>
 const $=id=>document.getElementById(id)
@@ -66,6 +78,13 @@ function draw(g){
  const ideas=Object.entries(g.items).filter(([k])=>k.startsWith('idea-'))
  if(ideas.length){
  const queue=block('Roadmap · '+ideas.filter(([,i])=>!i.resolution).length+' open')
+ if(g.queue_health){
+ const q=g.queue_health
+ add(queue,'small',q.expired.length+' expired leases · '+q.pending+' awaiting review · '+q.overdue.length+' overdue after '+q.threshold_s/60+' min')
+ for(const [role,m] of Object.entries(q.by_role)){
+ if(m.pending||m.expired)add(queue,'small',role+' · '+m.pending+' pending · '+m.overdue+' overdue · '+m.expired+' expired')
+ }
+ }
  for(const [key,item] of ideas){
  const job=item.work||{}
  const expired=job.status==='working'&&job.expires*1000<=Date.now()
@@ -74,8 +93,20 @@ function draw(g){
  add(row,'strong',job.agent||item.owner)
  add(row,'b',status,item.resolution?'pass':'warn')
  add(line,'p',item.text)
+ if(item.issue)add(line,'strong',item.issue)
+ if(item.kind==='feature'&&!item.source&&!item.work&&!item.resolution){
+ const edit=add(row,'button','Edit','secondary')
+ edit.onclick=()=>{
+ const form=$('feature')
+ form.dataset.key=key;form.dataset.epoch=g.round
+ for(const field of ['text','owner','issue'])form.elements[field].value=item[field]||''
+ $('editor').open=true;$('editor').querySelector('summary').textContent='Edit '+key
+ form.elements.text.focus()
+ }
+ }
  add(line,'small',key+(job.attempt?' · Attempt '+job.attempt:''))
  if(job.expires&&!expired)add(line,'small','Reserved until '+new Date(job.expires*1000).toLocaleString())
+ if(job.previous_validator)add(line,'small','Reassigned from '+job.previous_validator)
  if(job.validator)add(line,'small','Assigned reviewer · '+job.validator)
  if(job.evidence)add(line,'p','Evidence · '+job.evidence)
  if(job.review)add(line,'small','Review by '+job.reviewer+' · '+job.review)
@@ -104,6 +135,7 @@ async function load(){
  $('project').textContent=d.project+' · '+d.room+' / '+d.thread
  $('back').href='/activity?thread='+encodeURIComponent(d.thread)
  $('form').hidden=!!d.goal
+ $('composer').hidden=!d.goal
  $('notice').textContent=d.auto?'External review enabled. The goal, criteria and check status may be sent to configured providers.':'External review disabled. Reviewers can contribute via MCP.'
  if(d.goal&&(d.goal.coordination||JSON.stringify(d.goal)!==last||Object.values(d.goal.items).some(i=>i.work?.status==="working"))){draw(d.goal);last=JSON.stringify(d.goal)}
  $('sync').textContent='Updated '+new Date().toLocaleTimeString()
@@ -116,6 +148,23 @@ $('form').onsubmit=async e=>{
  if(!res.ok)throw Error((await res.json()).detail)
  await load()
  }catch(err){$('error').textContent=err.message}
+}
+$('feature').onreset=()=>{
+ $('feature').dataset.key='';$('feature').dataset.epoch=''
+ $('featureError').textContent='';$('editor').open=false
+ $('editor').querySelector('summary').textContent='+ Add a roadmap feature'
+}
+$('feature').onsubmit=async e=>{
+ e.preventDefault()
+ const f=e.currentTarget,data=Object.fromEntries(new FormData(f))
+ data.key=f.dataset.key||'';data.epoch=f.dataset.epoch||''
+ try{
+ const res=await fetch('/goal/feature',{method:'POST',headers:{'Content-Type':'application/json','X-Ayllu':'goal'},body:JSON.stringify(data)})
+ if(res.status===404)throw Error('Restart Mission Control to enable feature editing.')
+ const result=await res.json()
+ if(!res.ok)throw Error(typeof result.detail==='string'?result.detail:'Check the feature fields.')
+ f.reset();$('saved').textContent='Saved '+result.item;await load()
+ }catch(err){$('featureError').textContent=err.message}
 }
 load();setInterval(load,5000)
 </script></html>

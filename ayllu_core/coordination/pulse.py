@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from ayllu_core.coordination.goals import REVIEWERS, loop_path, view
+from ayllu_core.coordination.goals import REVIEWERS, log, loop_path, view
 from ayllu_core.runtime.team import MODEL
 
 TTL = 900
@@ -28,10 +28,14 @@ def ingest(state, rows, thread, now):
         ):
             continue
         parts = str(row.get("text", "")).lower().split()
-        if len(parts) not in (2, 3) or parts[0] != "[heartbeat]":
+        if len(parts) < 2 or parts[0] != "[heartbeat]":
             continue
         mode = parts[1]
-        target = parts[2] if len(parts) == 3 else None
+        target = None
+        if len(parts) >= 3 and mode in ("waiting", "blocked"):
+            peer = parts[2].rstrip(".,:;")
+            if peer in REVIEWERS:
+                target = peer
         if (
             mode not in ("working", "waiting", "blocked", "idle")
             or (target and (target not in REVIEWERS or target == sender))
@@ -44,6 +48,73 @@ def ingest(state, rows, thread, now):
         if stamp < state["peers"].get(sender, {}).get("at", 0):
             continue
         state["peers"][sender] = {"mode": mode, "at": stamp, "target": target}
+
+
+def bottlenecks(g, now, threshold=1800):
+    """Measure review age from the original submission, even after a handoff."""
+    totals = {
+        role: {"expired": 0, "pending": 0, "overdue": 0}
+        for role in (*REVIEWERS, "local")
+    }
+    expired, overdue = [], []
+    pending = 0
+    for key, issue in g["items"].items():
+        job = issue.get("work", {})
+        if issue.get("resolution") or not key.startswith("idea-") or not job:
+            continue
+        if job["status"] == "working" and job["expires"] <= now:
+            expired.append(key)
+            totals[job["agent"]]["expired"] += 1
+        if job["status"] not in ("draft", "submitted"):
+            continue
+        reviewer = job.get("validator") or next(
+            a for a in REVIEWERS if a != job["agent"]
+        )
+        pending += 1
+        totals[reviewer]["pending"] += 1
+        since = job.get("submitted_at")
+        if since is None:
+            since = next(
+                (
+                    event["time"]
+                    for event in reversed(g["history"])
+                    if event["action"] in ("review_requested", "submit")
+                    and event["text"].split(" ", 1)[0] == key
+                    and event["revision"] == g["revision"]
+                ),
+                now,
+            )
+        if now - since >= threshold:
+            overdue.append(key)
+            totals[reviewer]["overdue"] += 1
+    return {
+        "threshold_s": threshold,
+        "expired": expired,
+        "overdue": overdue,
+        "pending": pending,
+        "by_role": totals,
+    }
+
+
+def reassign_overdue(g, metrics, now):
+    """Offer each overdue draft once to another eligible peer. Never reassign authorship."""
+    for key in metrics["overdue"]:
+        job = g["items"][key]["work"]
+        if job["status"] != "draft" or job.get("reassigned_at"):
+            continue
+        choices = [
+            a
+            for a in REVIEWERS
+            if a not in (job["agent"], job["validator"]) and a not in g["errors"]
+        ]
+        if not choices:
+            continue
+        reviewer = min(choices, key=lambda a: metrics["by_role"][a]["pending"])
+        job.update(
+            previous_validator=job["validator"], validator=reviewer, reassigned_at=now
+        )
+        log(g, "chair", "review_reassigned", key, reviewer)
+        g["pending"][-1].update(item=key, target=reviewer)
 
 
 def requests(g, state, now):
@@ -158,6 +229,10 @@ def coordinate_once(store, team, choose):
         if path.exists()
         else {"cursor": max(0, cursor - 100), "peers": {}, "sent": {}}
     )
+
+    if state.get("heartbeat_version") != 2:
+        state["cursor"] = max(0, state["cursor"] - 100)
+        state["heartbeat_version"] = 2
 
     def save():
         tmp = path.with_suffix(".pulse.tmp")

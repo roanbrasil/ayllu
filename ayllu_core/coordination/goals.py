@@ -4,6 +4,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import time
 import uuid
 from contextlib import contextmanager
@@ -15,6 +16,77 @@ from ayllu_core.collaboration.workspace import git
 from ayllu_core.runtime.team import STATE
 
 REVIEWERS = ("codex", "gemini", "claude")
+FEATURE_ID = re.compile(r"idea-[a-z0-9][a-z0-9-]{0,47}")
+
+
+def feature_id(text, key=""):
+    if key:
+        slug = key.strip().lower()
+        if not slug.startswith("idea-"):
+            slug = "idea-" + slug
+        if not FEATURE_ID.fullmatch(slug):
+            raise ValueError("Feature ID must match idea-[a-z0-9-]+ (max 53 chars)")
+        return slug
+    return "idea-" + hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+def add_feature(
+    g,
+    agent,
+    text,
+    owner="team",
+    key="",
+    reason="Feature registered",
+    issue="",
+):
+    if agent not in (*REVIEWERS, "local", "chair"):
+        raise ValueError("Unknown role")
+    if owner not in (*REVIEWERS, "team", "all"):
+        raise ValueError("Unknown owner")
+    text = required_text(text, 400)
+    reason = required_text(reason, 400)
+    item = feature_id(text, key)
+    if item in g["items"]:
+        raise ValueError(f"Feature {item} already exists")
+    record = {"text": text, "owner": owner, "kind": "feature"}
+    if issue:
+        record["issue"] = required_text(issue, 120)
+    g["items"][item] = record
+    invalidate(g)
+    log(g, agent, "feature", f"{item} {text}", reason)
+    return item
+
+
+def list_goals(root=STATE):
+    folder = root / "goals"
+    if not folder.exists():
+        return []
+    rows = []
+    for path in sorted(folder.glob("*.json")):
+        try:
+            g = json.loads(path.read_text())
+        except (OSError, ValueError):
+            continue
+        summary = view(g)
+        open_items = sum(
+            1 for item in g.get("items", {}).values() if "resolution" not in item
+        )
+        rows.append(
+            {
+                "id": g.get("id", ""),
+                "thread": g.get("thread", ""),
+                "project": g.get("project", ""),
+                "status": summary["status"],
+                "open": open_items,
+                "total_items": len(g.get("items", {})),
+                "approvals": len(g.get("votes", {})),
+                "clean": bool(g.get("clean")),
+                "live": bool(g.get("live")),
+                "commit": g.get("commit", "")[:12],
+                "path": str(path),
+            }
+        )
+    return rows
 
 
 def digest(obj):
@@ -228,7 +300,7 @@ class Goals:
             / "goals"
             / (digest([room, thread, os.getenv("KAFKA_BOOTSTRAP")]) + ".json")
         )
-        self.path.parent.mkdir(exist_ok=True, mode=0o700)
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
 
     @contextmanager
     def transaction(self, initial=None):

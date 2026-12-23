@@ -96,6 +96,7 @@ def transition(
                 raise ValueError("Wait for a clean monitored candidate")
             job.update(
                 status="submitted" if action == "submit" else "released",
+                submitted_at=now if action == "submit" else None,
                 expires=0,
                 evidence=required_text(evidence),
                 signature=g["signature"],

@@ -103,3 +103,31 @@ class PulseTests(unittest.TestCase):
         self.g["votes"] = dict.fromkeys(REVIEWERS, True)
         self.signal("[heartbeat] waiting claude")
         self.assertFalse(requests(self.g, self.state, 3001))
+
+    def test_one_independent_handoff(self):
+        from ayllu_core.coordination.pulse import bottlenecks, reassign_overdue
+
+        work = {
+            "status": "draft",
+            "agent": "codex",
+            "validator": "claude",
+            "submitted_at": 10,
+        }
+        self.g["items"]["idea-a"]["work"] = work
+        self.assertFalse(bottlenecks(self.g, 69, 60)["overdue"])
+        for now in (70, 150):
+            reassign_overdue(self.g, bottlenecks(self.g, now, 60), now)
+        self.assertEqual(work["validator"], "gemini")
+        self.assertEqual(work["reassigned_at"], 70)
+        self.assertEqual(
+            bottlenecks(self.g, 150, 60)["by_role"]["gemini"]["overdue"], 1
+        )
+        self.assertFalse(self.g["votes"])
+        self.assertNotIn("resolution", self.g["items"]["idea-a"])
+
+    def test_explanatory_text_is_not_a_routing_field(self):
+        self.signal("[heartbeat] waiting codex — issue details", "gemini")
+        self.signal("[heartbeat] waiting codex (Claude, idea-1)", "claude")
+        self.assertEqual(self.state["peers"]["gemini"]["target"], "codex")
+        self.assertEqual(self.state["peers"]["claude"]["target"], "codex")
+        self.assertNotIn("details", str(self.state))

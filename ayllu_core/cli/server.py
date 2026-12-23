@@ -275,6 +275,23 @@ def roadmap_next(thread: str, revision: str) -> dict[str, Any]:
 
 
 @server.tool()
+def roadmap_add(
+    thread: str,
+    text: str,
+    owner: str = "team",
+    key: str = "",
+    reason: str = "Feature registered",
+    issue: str = "",
+) -> dict[str, Any]:
+    """Register a scoped roadmap feature (idea-*) in this mission. Clears previous votes."""
+    from ayllu_core.coordination.goals import add_feature, view
+
+    with mission(thread).transaction() as state:
+        item = add_feature(state, args.agent, text, owner, key, reason, issue)
+        return {"item": item, "goal": view(state)}
+
+
+@server.tool()
 def roadmap_work(
     thread: str,
     item: str,
@@ -339,6 +356,10 @@ def web():
         Thread(
             target=monitor, args=(team, store, args.auto_review), daemon=True
         ).start()
+
+        from ayllu_core.cli.features import install_features
+
+        install_features(app, store, args.port)
 
         @app.get("/goals")
         def goals_page():

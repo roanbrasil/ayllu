@@ -8,9 +8,10 @@ import time
 
 from ayllu_core.cli.guardian import unlocked
 from ayllu_core.coordination.goals import REVIEWERS, Goals, digest, view
+from ayllu_core.coordination.pulse import bottlenecks, reassign_overdue
 
 
-def assess(g, previous, now):
+def assess(g, previous, now, threshold=1800):
     snapshot = view(g)
     key = digest(
         [
@@ -28,6 +29,7 @@ def assess(g, previous, now):
     stale = now - since >= 1800 and not ready
     return {
         "key": key,
+        "queue": bottlenecks(g, now, threshold),
         "since": since,
         "checked": now,
         "ready": ready,
@@ -85,12 +87,15 @@ def start_failed_unit():
     return True
 
 
-def tick(store, notify):
+def tick(store, notify, threshold=1800, reroute=False):
     path = store.path.with_suffix(".health")
     old = json.loads(path.read_text()) if path.exists() else {}
     now = time.time()
     with store.transaction() as g:
-        state = assess(g, old, now)
+        if reroute and g["live"]:
+            reassign_overdue(g, bottlenecks(g, now, threshold), now)
+        state = assess(g, old, now, threshold)
+        g["queue_health"] = state["queue"]
         if not state["ready"] and state["live"]:
             recover(g, state, now)
     state["guardian"] = not unlocked(store.path.with_suffix(".guardian"))
@@ -148,8 +153,16 @@ def main():
         action="store_true",
         help="Coordinate explicit heartbeats and send targeted Kafka requests",
     )
+    parser.add_argument("--review-minutes", type=int, default=30)
+    parser.add_argument(
+        "--reroute-overdue",
+        action="store_true",
+        help="Offer an overdue draft to a different reviewer once",
+    )
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
+    if args.review_minutes < 1:
+        parser.error("Review threshold must be positive")
     store = Goals(args.room, args.thread)
     if not store.path.exists():
         parser.error("Register a goal first")
@@ -158,7 +171,12 @@ def main():
         team = None
         while True:
             try:
-                if tick(store, args.notify and not args.qwen):
+                if tick(
+                    store,
+                    args.notify and not args.qwen,
+                    args.review_minutes * 60,
+                    args.reroute_overdue,
+                ):
                     return
                 if args.qwen:
                     from ayllu_core.coordination.pulse import coordinate
