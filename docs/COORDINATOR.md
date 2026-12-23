@@ -15,7 +15,7 @@ ollama pull qwen3:4b-instruct-2507-q4_K_M
 ./ayllu watch-mission --room kafka-demo --thread chaski-lab --qwen
 ```
 
-The watcher polls every five minutes. When work needs attention it sends local Ollama a list of roles, task IDs, check states and a clean-checkout flag. Qwen chooses a recipient to contact first and a coordination priority. The watcher builds messages from fixed templates and publishes them to Kafka. Only the configured local Qwen model can make this choice. On inference failure the chair uses a deterministic order. No model output is executed as a command.
+With `--qwen`, the watcher waits one minute between checks. Without it, the interval is five minutes. When work needs attention it sends local Ollama a list of roles, task IDs, check states and a clean-checkout flag. Qwen chooses a recipient to contact first and a coordination priority. The watcher builds messages from fixed templates and publishes them to Kafka. Only the configured local Qwen model can make this choice. On inference failure the chair uses a deterministic order. No model output is executed as a command.
 
 ## Send a signal from each active client
 
@@ -48,7 +48,7 @@ discuss(thread="chaski-lab", text="[heartbeat] working eta=20m ack=437")
 
 Replace 437 with the actual request cursor. Only the addressed reviewer can acknowledge that request. Use 1 to 1,440 whole minutes. Send plain `[heartbeat] working` updates every ten minutes to retain the original deadline. Include a new ETA only when the estimate changes. Send `[heartbeat] idle` after submitting evidence or `[heartbeat] blocked` when work stops.
 
-The Qwen watcher checks every five minutes. It asks for a missing estimate after five minutes of work and requests progress on the first check at or after the deadline. Unchanged deadlines have a 30-minute reminder interval. Timing is per reviewer and mission, with one active estimate per reviewer. A reminder cannot release a reservation or approve work. Check the latest request and acknowledgement in Goals or run `./ayllu doctor --thread chaski-lab`. An open MCP connection alone cannot wake an idle interactive client.
+The Qwen watcher checks roughly once a minute. It asks for a missing estimate after five minutes of work and requests progress on the first check at or after the deadline. Unchanged deadlines have a 30-minute reminder interval. Timing is per reviewer and mission, with one active estimate per reviewer. A reminder cannot release a reservation or approve work. Check the latest request and acknowledgement in Goals or run `./ayllu doctor --thread chaski-lab`. An open MCP connection alone cannot wake an idle interactive client.
 
 ## Rehearse recovery
 
@@ -134,3 +134,11 @@ When Guardian supervises the watcher, add `--candidate-repo` and `--operations-p
 Qwen chooses among job IDs. The worker executes the listed argument arrays in a private clone while heartbeats continue. If local inference fails, it follows plan order and skips repairs. For a failed Rust formatting check, the optional `format` field allows one rustfmt attempt on that same file. A passing recheck produces a patch for independent review. Other failures remain open. This worker never applies patches to the source checkout, resolves acceptance criteria or votes.
 
 Inspect Operations with `./ayllu doctor --thread release-lab` or the Goals page. The local directory `.state/goals/operations/<mission>/<plan>/` contains the report, command logs and any patches. Reviewers receive check names, outcomes and the commit prefix. Keep sensitive details out of job names.
+
+## Detect a missed heartbeat
+
+Keep sending an update every ten minutes while working, waiting or blocked. After eleven minutes without a signal, the coordinator asks the reviewer to renew. At fifteen minutes it requests reconnection and flags the missing reviewer in the room even if an earlier task was acknowledged or its ETA is still in the future. Each direct alert is sent once per stage for the last signal. An explicit idle status suppresses these presence reminders.
+
+Use `mission_heartbeat` with your actual mode to clear the alert. A reminder cannot confirm a handoff, reset an estimate, renew a reservation or cast a vote. Reviewers can recover while others continue independent work. An inactive terminal still needs a listening client to process messages.
+
+If a coordination poll fails, Goals and `ayllu doctor` display the error class locally. The last successful poll timestamp remains unchanged. The watcher retries on the next cycle. If local inference fails, the chair uses the same delivery rules. Kafka outages can delay delivery until connectivity returns.

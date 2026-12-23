@@ -85,6 +85,12 @@ def actions(g, now, candidate, stalled):
     for role in REVIEWERS:
         h = pulse.get("handoffs", {}).get(role, {})
         peer = peers.get(role, {})
+        if peer and peer["mode"] != "idle" and now - peer["at"] >= TTL:
+            result["silent-" + role] = (
+                "all",
+                f"{role} heartbeat expired. Check the client and permissions. Preserve its work and continue independent checks. A fresh signal is required.",
+            )
+            continue
         if (
             h.get("round") == g["round"]
             and "ack" not in h

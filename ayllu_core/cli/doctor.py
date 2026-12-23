@@ -27,6 +27,10 @@ def held(path):
 
 def report(g, health, pulse, services, now):
     notes = []
+    if g.get("coordination_error"):
+        notes.append(
+            "Coordinator poll failed. Check the broker and watcher logs. Last known presence may be stale."
+        )
     peers = {}
     if not g["live"]:
         notes.append(
@@ -74,6 +78,7 @@ def report(g, health, pulse, services, now):
             "eta_epoch": (heartbeat or {}).get("due"),
             "followup": followup(heartbeat or {}, now),
             "heartbeat": status,
+            "presence_alert": pulse.get("presence_alerts", {}).get(role),
             "awaiting_signal": waiting,
             "error": g["errors"].get(role),
         }
@@ -97,6 +102,7 @@ def report(g, health, pulse, services, now):
         "snapshot": g["revision"],
         "status": view(g)["status"],
         "services": services,
+        "coordination_error": g.get("coordination_error"),
         "operations": g.get("operations"),
         "intervention": g.get("intervention")
         if g.get("intervention", {}).get("round") == g["round"]
