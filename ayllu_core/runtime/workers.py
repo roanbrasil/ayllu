@@ -12,6 +12,14 @@ from ayllu_core.runtime.team import POLICY
 AGY_MODEL = "gemini-4-neon-low"
 
 
+class AuthenticationRequired(RuntimeError):
+    pass
+
+
+class PolicyBlocked(RuntimeError):
+    pass
+
+
 def commands(agent, model):
     if agent == "agy" and model == AGY_MODEL:
         return [
@@ -47,6 +55,10 @@ def commands(agent, model):
             model,
             "--output-format",
             "json",
+            "--fallback-model",
+            {"opus": "sonnet", "sonnet": "haiku", "haiku": "sonnet"}.get(
+                model, "haiku"
+            ),
             "--tools",
             "",
             "--strict-mcp-config",
@@ -137,6 +149,29 @@ def invoke(agent, model, prompt, timeout=90):
             p.communicate()
             raise TimeoutError("Worker timed out")
         if p.returncode:
+            diagnostic = (_err + out).lower()
+            if any(
+                x in diagnostic
+                for x in (
+                    "invalid api key",
+                    "invalid_api_key",
+                    "authentication_error",
+                    "not logged in",
+                    "unauthorized",
+                    "please run /login",
+                )
+            ):
+                raise AuthenticationRequired(agent)
+            if any(
+                x in diagnostic
+                for x in (
+                    "permission denied",
+                    "read-only file system",
+                    "operation not permitted",
+                    "approval required",
+                )
+            ):
+                raise PolicyBlocked(agent)
             raise RuntimeError(f"{agent} exited with status {p.returncode}")
         return decode(agent, out)
 

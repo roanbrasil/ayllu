@@ -1,5 +1,6 @@
 """Run bounded inference only when the evidence changes or a reviewer has a question."""
 
+import fcntl
 import json
 import os
 import re
@@ -90,19 +91,34 @@ def public_snapshot(g):
     }
 
 
+def eligible(g, agent):
+    previous = g["attempts"].get(agent)
+    if not previous:
+        return True
+    if agent == "local" and g.get("summary"):
+        return False
+    if g["errors"].get(agent) in {
+        "AuthenticationRequired",
+        "PolicyBlocked",
+        "FileNotFoundError",
+    }:
+        return False
+    return previous.get("count", 1) < 3 and time.time() >= previous.get("retry_at", 0)
+
+
 def next_turn(g, available, auto):
     if view(g)["status"] == "production_ready":
         return None
     data = public_snapshot(g)
     if not g["live"] or not g["checks"]:
         return None
-    if available and "local" not in g["attempts"]:
+    if available and eligible(g, "local"):
         assignment = route_task("Summarize validation report", "codex", True)
         return assignment, "summary", data
     if not auto:
         return None
     for agent in REVIEWERS:
-        if agent in g["recommendations"] or agent in g["attempts"]:
+        if agent in g["recommendations"] or not eligible(g, agent):
             continue
         assignment = route_task(
             g["prompt"], agent, False, advanced=os.getenv("AYLLU_ADVANCED") == "1"
@@ -119,7 +135,7 @@ def next_turn(g, available, auto):
 
 def run_turn(team, store, auto):
     with store.transaction() as g:
-        need_local = "local" not in g["attempts"]
+        need_local = eligible(g, "local")
     available = need_local and capacity()
     with store.transaction() as g:
         turn = next_turn(g, available, auto)
@@ -128,6 +144,10 @@ def run_turn(team, store, auto):
         route, phase, data = turn
         agent, model = route["agent"], route["model"]
         epoch = g["round"]
+        count = g["attempts"].get(agent, {}).get("count", 0) + 1
+        token = uuid.uuid4().hex
+        route.update(count=count, token=token, retry_at=time.time() + 300)
+        g["errors"].pop(agent, None)
         g["attempts"][agent] = route
         if phase == "recommend":
             data["operational_summary"] = g.get("summary", "")
@@ -176,9 +196,13 @@ def run_turn(team, store, auto):
                 round((time.monotonic() - started) * 1000),
             )
         with store.transaction() as g:
-            if epoch != g["round"]:
+            if (
+                epoch != g["round"]
+                or g["attempts"].get(agent, {}).get("token") != token
+            ):
                 return
             if phase == "summary":
+                g["errors"].pop(agent, None)
                 g["summary"] = text[:800]
                 log(
                     g, agent, "summary", g["summary"], "Awaiting independent validation"
@@ -198,12 +222,22 @@ def run_turn(team, store, auto):
                 g["recommendations"][agent]["generated"] = True
     except Exception as exc:  # noqa: BLE001 - do not forward CLI error details
         with store.transaction() as g:
-            if epoch == g["round"]:
+            if (
+                epoch == g["round"]
+                and g["attempts"].get(agent, {}).get("token") == token
+            ):
+                g["attempts"][agent]["retry_at"] = time.time() + 30 * 2 ** (count - 1)
                 g["errors"][agent] = type(exc).__name__
                 log(g, agent, "unavailable", model, type(exc).__name__)
 
 
 def monitor(team, store, auto):
+    with store.path.with_suffix(".monitor").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        monitor_loop(team, store, auto)
+
+
+def monitor_loop(team, store, auto):
     while True:
         try:
             if store.path.exists():

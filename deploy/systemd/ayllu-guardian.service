@@ -1,0 +1,18 @@
+[Unit]
+Description=Ayllu Chaski mission guardian
+After=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=%h/ayllu
+ExecStart=/bin/bash %h/ayllu/.state/start-guardian
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=30
+KillMode=control-group
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -64,3 +64,43 @@ Follow [Project setup](PROJECT_SETUP.md) to start Kafka and prepare the external
 Open [Goals](http://127.0.0.1:18789/goals), enter the objective and measurable criteria, then register unresolved findings. Add `--auto-review` to the web command to request recommendations when evidence changes. This can send mission text to external providers and consume tokens. Keep sensitive details out of the form. The worker requests recommendations only.
 
 Ask each reviewer to call `goal_status` for the thread before each action. Pass the latest round as epoch to `goal_review`. Include a recommendation and evidence in text and reason. Use question or finding to open an item. A different reviewer must resolve it using its item ID. After all three recommendations, each reviewer independently approves or rejects. Changing a recommendation clears earlier votes. Verify the revision and checks again before approving. A failed CLI call contributes no vote. The dashboard records consensus and does not deploy code.
+
+## Keep reviewers running after a client exits
+
+Register the goal first. In a separate terminal, run the guardian from the Ayllu checkout. Use the same room, thread, absolute checkout path and Kafka settings as the dashboard.
+
+```sh
+./ayllu guardian --repo "$PROJECT" --thread chaski-lab --plan .state/checks.json --auto-review
+```
+
+Keep the validation plan outside the target repository. Only use a plan you trust, since its checks run as your user. The guardian leaves an existing validation loop in place and takes over if its lock is released. It restarts an exited child after a 30-second delay. A single monitor owns the review lock. Start the guardian before the web process to let the guardian control automatic review. A running web monitor needs to exit before a waiting monitor takes over.
+
+The worker wakes on changes to the goal or validation evidence. Use the MCP goal_review action question or finding to flag new work. Ordinary chat messages do not trigger paid inference. Reviewers provide recommendations only. They cannot execute patches through this workflow or cast automatic votes.
+
+Transient errors get up to three attempts per reviewer and snapshot, with 30 and 60 second delays. An interrupted claim expires after five minutes. Authentication, permission and missing executable failures pause retries. Correct the underlying environment and restart the affected worker if its environment changed. Then clear one failed attempt.
+
+```sh
+./ayllu guardian --repo "$PROJECT" --thread chaski-lab --plan .state/checks.json --resume claude
+```
+
+This command updates local state. A running auto-review monitor picks up the request. A connected MCP server only confirms transport availability. The model provider must also accept the request.
+
+### Optional user service on Linux
+
+The [unit template](../deploy/systemd/ayllu-guardian.service) assumes a checkout at ~/ayllu. Create a private launcher at .state/start-guardian containing the following lines. Adapt the project path, plan, CLI search path and provider settings for the user service. Keep credentials out of the unit and launcher.
+
+```sh
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+exec ./ayllu guardian --repo "$HOME/chaski" --thread chaski-lab --plan .state/checks.json --auto-review
+```
+
+Stop any foreground guardian before starting the user service. Use a normal login shell with a working user service manager.
+
+```sh
+install -Dm644 deploy/systemd/ayllu-guardian.service ~/.config/systemd/user/ayllu-guardian.service
+systemctl --user daemon-reload
+systemctl --user enable --now ayllu-guardian.service
+systemctl --user status ayllu-guardian.service
+```
+
+The service restarts the guardian on failure. It does not start Kafka or the dashboard. Use `systemctl --user disable --now ayllu-guardian.service` to stop it and remove automatic startup.
