@@ -149,11 +149,16 @@ def blockers(g):
     return missing
 
 
+def reviewed(g):
+    return all(
+        role in g["recommendations"] and not g["recommendations"][role].get("generated")
+        for role in REVIEWERS
+    )
+
+
 def view(g):
     gaps = blockers(g)
-    ready = not gaps and all(
-        a in g["votes"] and a in g["recommendations"] for a in REVIEWERS
-    )
+    ready = not gaps and reviewed(g) and all(a in g["votes"] for a in REVIEWERS)
     return {
         **{k: v for k, v in g.items() if k not in ("pending", "attempts")},
         "blockers": gaps,
@@ -193,9 +198,9 @@ def update(g, agent, epoch, action, text, reason, item="", target="team"):
         g["round"] = uuid.uuid4().hex
         g["recommendations"][agent] = record
     elif action == "approve" and agent in REVIEWERS:
-        if blockers(g) or set(g["recommendations"]) != set(REVIEWERS):
+        if blockers(g) or not reviewed(g):
             raise ValueError(
-                "Resolve all blockers and collect three recommendations first"
+                "Resolve all blockers and collect three independent reviews first"
             )
         if agent in g["votes"]:
             raise ValueError("Already voted")

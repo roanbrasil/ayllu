@@ -39,10 +39,14 @@ function draw(g){
  for(const a of g.reviewers){
  const card=add(grid,'article'),head=add(card,'div','','row')
  add(head,'strong',a==='gemini'?'Gemini / AgY':a==='claude'?'Claude':'Codex')
- add(head,'b',g.votes[a]?'Approved':g.errors[a]?'Unavailable':g.recommendations[a]?'Recommended':'Waiting',g.votes[a]?'pass':g.errors[a]?'warn':'')
+ add(head,'b',g.votes[a]?'Approved':g.errors[a]?'Unavailable':g.recommendations[a]?.generated?'Automated suggestion':g.recommendations[a]?'Reviewed':'Waiting',g.votes[a]?'pass':g.errors[a]?'warn':'')
  const r=g.votes[a]||g.recommendations[a]
+ if(r?.generated)add(card,'small','Generated from the mission summary. Independent review still required.')
  if(r){add(card,'p',r.text);add(card,'small',r.reason)}
- if(g.errors[a])add(card,'small',g.errors[a]+' · Check CLI access. No vote recorded.')
+ if(g.errors[a]){
+ const hints={PolicyBlocked:'Check filesystem permissions and CLI policy in the Guardian environment.',AuthenticationRequired:'Check the provider login and API key settings used by the Guardian.'}
+ add(card,'small',g.errors[a]+' · '+(hints[g.errors[a]]||'Check CLI access.')+' No vote recorded.')
+ }
  }
  const checks=block('Validation')
  if(!Object.keys(g.checks).length)add(checks,'p','Start ayllu loop for this room, thread and checkout.')
