@@ -57,6 +57,17 @@ function draw(g){
  const d=g.coordination.decision
  add(goal,'small',(d.sender==='local'?'Local Qwen':'Fallback coordinator')+' · '+d.focus+' · '+d.first+' first · '+new Date(d.at*1000).toLocaleTimeString())
  }
+ if(g.operations){
+ const op=g.operations,box=block('Operational checks')
+ const stale=op.round!==g.round||op.base!==g.intervention?.candidate?.commit
+ add(box,'strong',op.base.slice(0,12)+' · '+(stale?'Previous snapshot':op.status)+(op.active?' · '+op.active:''),stale?'warn':'')
+ add(box,'small','Isolated checkout · Independent review required')
+ for(const [name,status] of Object.entries(op.checks)){
+ const row=add(box,'div','','row line')
+ add(row,'span',name)
+ add(row,'b',status,status==='passed'?'pass':'warn')
+ }
+ }
  const audit=g.intervention
  if(audit?.round===g.round&&Object.keys(audit.actions).length){
  const panel=block('Coordinator interventions')
