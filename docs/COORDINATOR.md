@@ -142,3 +142,14 @@ Keep sending an update every ten minutes while working, waiting or blocked. Afte
 Use `mission_heartbeat` with your actual mode to clear the alert. A reminder cannot confirm a handoff, reset an estimate, renew a reservation or cast a vote. Reviewers can recover while others continue independent work. An inactive terminal still needs a listening client to process messages.
 
 If a coordination poll fails, Goals and `ayllu doctor` display the error class locally. The last successful poll timestamp remains unchanged. The watcher retries on the next cycle. If local inference fails, the chair uses the same delivery rules. Kafka outages can delay delivery until connectivity returns.
+
+## Watch the live agent map
+
+Start the project web server and select **Live map** from Activity or Goals. For example, open [the map on the default port](http://127.0.0.1:18787/monitor) when using the default web configuration.
+
+1. Select a reviewer to see its last heartbeat, ETA, dependencies and pending request. The amber line points from the selected reviewer toward the peer it needs. Select Qwen to see the last poll and worker state.
+2. Follow new messages as they travel through Kafka. Broadcast messages end at the broker. **Replay last 6** plays the recent history separately. The page refreshes every five seconds. **Pause motion** leaves the status updates running.
+3. If the watcher is absent, **Start monitor** requests a standalone Qwen watcher for this room and thread. It uses the standard settings and cannot choose an operations plan or launch an interactive reviewer. Use Guardian for custom plans. A running watcher means that a process holds the watcher lock. Check its last poll separately.
+4. **Request reconnect** sends a targeted Kafka message. The inspector confirms recovery only after a newer heartbeat arrives. If the client is closed, reopen the original conversation and use **Copy resume prompt**. A reconnect request does not claim work, cast votes or override user permissions.
+
+Only local Mission Control origins can submit controls. Each target has a one-minute cooldown. The map displays routing metadata without message bodies. The event list samples recent traffic and may omit events during bursts. Use the inbox for a complete review.

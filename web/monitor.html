@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live map · Ayllu</title><link rel="icon" href="/logo">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090f19;color:#e9eff9;font:15px/1.5 system-ui,sans-serif;--line:#263243;--soft:#99abc3;--green:#60e5c2;--violet:#b4a1ff}
+main,nav{max-width:1390px;margin:auto;padding:0 4vw}header{border-bottom:1px solid var(--line);background:#0c1421}
+nav,.row,.tools,.brand,.tag{display:flex;align-items:center;gap:14px}nav{min-height:68px;gap:28px}
+.brand{font-weight:740;letter-spacing:-.5px;font-size:21px;gap:9px;margin-right:16px}img{width:32px}
+a{color:var(--soft);text-decoration:none;font-weight:550}a:hover,a[aria-current]{color:white}
+#sync{margin-left:auto}small,.muted{color:var(--soft);font-size:13px}button{font:inherit;font-size:14px;font-weight:600;background:#192538;color:#e7effb;border:1px solid #34445c;border-radius:9px;padding:9px 14px;cursor:pointer}
+button:hover:enabled{border-color:var(--violet);background:#25334a}button:disabled{cursor:default;opacity:.6}button:focus-visible,a:focus-visible{outline:3px solid var(--green)}
+.row{justify-content:space-between;flex-wrap:wrap}.title{margin:28px 0 22px}h1,h2,p{margin:0}h1{font-size:30px;letter-spacing:-1px}h2{font-size:17px;letter-spacing:-.35px}
+.mono,time,.tag{font:12px/1.6 ui-monospace,monospace}.tag{color:var(--green);gap:7px}.tag:before,.dot{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:15px}.panel,.stats{background:#101a29;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.stats div{padding:15px 22px}.stats div+div{border-left:1px solid var(--line)}.stats b{display:block;font-size:20px;letter-spacing:-.5px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:15px}
+.head{padding:15px 20px;border-bottom:1px solid var(--line)}.tools{gap:8px;flex-wrap:wrap}
+#scene{height:430px;position:relative;isolation:isolate;background:radial-gradient(ellipse at center,#19294680,transparent 70%),radial-gradient(#30415c80 .9px,transparent 1px) 0 0/18px 18px,#0a1220}
+svg{position:absolute;width:100%;height:100%;inset:0;overflow:visible;pointer-events:none}.node,#hub{position:absolute;transform:translate(-50%,-50%);text-align:center}
+.node{width:156px;min-height:86px;padding:13px 8px;box-shadow:0 10px 24px #02050b70;border-radius:14px;background:linear-gradient(155deg,#1d2c43,#101928)}
+.node[aria-pressed=true]{border-color:var(--violet);box-shadow:0 0 0 3px #ac92ff23,0 12px 25px #0005}
+.node b{display:block;font-size:17px;margin-bottom:4px}.node span{color:var(--tone);font:12px ui-monospace,monospace}.node span:before{content:"● ";font-size:11px}
+#hub{left:50%;top:50%;width:110px;height:110px;border-radius:50%;background:radial-gradient(circle at 40% 20%,#36476e,#162039 80%);border:1px solid #8195bb;display:grid;align-content:center;box-shadow:0 0 0 8px #8ca6ff0e,0 0 0 19px #8ca6ff0a,0 0 45px #6689ff30}
+#hub b{font-size:18px}.legend{border-top:1px solid var(--line);padding:12px 18px}.legend small{display:flex;gap:7px;align-items:center}
+aside{padding:21px}aside h2{font-size:23px;margin:8px 0}#mode{font-size:14px;font-weight:600}dl{margin:15px 0}dl div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid var(--line);padding:10px 0;font-size:13px}dt{color:var(--soft)}dd{margin:0;text-align:right}
+#hint{font-size:13px;color:#b7c7df;min-height:58px}.primary{background:var(--violet);color:#120d25;border:0}.primary:hover:enabled{background:#c7b9ff}
+aside button{width:100%;margin-top:12px}#feedback{display:block;color:var(--green);margin-top:12px;overflow-wrap:anywhere}
+.feed{margin:16px 0 36px}.event{display:grid;grid-template-columns:90px 110px 1fr 1fr;gap:10px;padding:12px 20px;font-size:14px;align-items:center;border-bottom:1px solid var(--line)}.event:last-child{border:0}.event span{color:var(--soft)}.event strong{font-weight:550}.event time{color:var(--soft)}#events{max-height:315px;overflow:auto}#error{color:#ffc98a}#error:not(:empty){padding:12px 0}
+@media(max-width:960px){.layout{grid-template-columns:1fr}aside #hint{min-height:auto}nav{gap:15px}.brand{margin-right:0}}
+@media(max-width:620px){nav{flex-wrap:wrap;gap:12px;padding-block:10px}nav a{font-size:13px}#sync{margin:0;width:100%}.stats{grid-template-columns:repeat(2,1fr)}.stats div{padding:10px 14px}.stats div+div{border:0}.stats b{font-size:18px}.node{width:30%;min-height:75px;padding:10px 2px}.node b{font-size:14px}.node span{font-size:10px}#hub{width:78px;height:78px}#hub b{font-size:14px}#scene{height:380px}.event{grid-template-columns:70px auto;gap:3px 12px;padding:11px 15px;font-size:13px}.title{margin:18px 0}.head{padding:12px}button{font-size:13px;padding:8px 10px}.legend{gap:8px}#mission{overflow-wrap:anywhere}}
+@keyframes travel{to{stroke-dashoffset:-24}}
+#dependencies path{animation:travel 1.6s linear infinite}
+#scene.paused path{animation:none}
+@media(max-width:620px){.event strong{grid-column:1/-1}.event span:last-child{grid-column:1/-1}.event{gap:1px 10px}}
+</style></head><body>
+<header><nav><div class="brand"><img src="/logo" alt="">Ayllu</div><a href="/activity">Activity</a><a href="/monitor" aria-current="page">Live map</a><a href="/goals">Goals</a><small id="sync" role="status">Connecting…</small></nav></header>
+<main>
+<div class="row title"><div><h1>Agent network</h1><div class="muted mono" id="mission"></div></div><div class="tools"><button id="refresh">Refresh</button><button id="start" class="primary" disabled>Start monitor</button></div></div>
+<div id="error" role="alert"></div>
+<div class="stats"><div><small>Fresh heartbeats</small><b id="fresh">—</b></div><div><small>Open blockers</small><b id="blocks">—</b></div><div><small>Approvals</small><b id="votes">—</b></div><div><small>Guardian</small><b id="guard">—</b></div></div>
+<div class="layout"><section class="panel"><div class="row head"><h2>Message flow</h2><div class="tools"><button id="replay" disabled>Replay last 6</button><button id="motion">Pause motion</button></div></div>
+<div id="scene">
+<svg id="wires" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><g id="dependencies"></g></svg>
+<div id="hub"><b>Kafka</b><small id="broker">Checking</small></div>
+</div><div class="row legend"><small><i class="dot" style="color:#60e5c2"></i>Active</small><small><i class="dot" style="color:#ffca74"></i>Waiting</small><small><i class="dot" style="color:#ff8999"></i>Needs attention</small><small id="playstate">Live events</small></div>
+</section>
+<aside class="panel"><small class="mono">SELECTED NODE</small><h2 id="name">Select an agent</h2><div id="mode"></div><dl id="details"></dl><p id="hint"></p><button class="primary" disabled id="request">Request reconnect</button><button id="copy" disabled>Copy resume prompt</button><small role="status" id="feedback"></small></aside></div>
+<section class="panel feed"><div class="row head"><h2>Recent signals</h2><small>Latest first · Message bodies hidden</small></div><div id="events"></div></section>
+</main><script>
+const $=id=>document.getElementById(id), names={local:'Qwen',codex:'Codex',gemini:'Gemini',claude:'Claude',chair:'Coordinator',all:'Room'}
+const points={local:[50,17],codex:[18,50],gemini:[82,50],claude:[50,83]}
+const colors={working:'#60e5c2',running:'#60e5c2',waiting:'#ffca74',expired:'#ff8999',blocked:'#ff8999',offline:'#ff8999',unknown:'#aab9d1',idle:'#aab9d1'}
+const nodes={},pending={},fmt=t=>t?new Date(t*1000).toLocaleTimeString():'—'
+let data,selected='codex',last=null,busy=false,sending=false,offline=true,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,replaying=false,serial=0
+function element(parent,tag,text){let el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+function shape(tag,attrs){const el=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);$('wires').append(el);return el}
+for(const [id,[x,y]] of Object.entries(points)){
+ const btn=element($('scene'),'button','');nodes[id]=btn;btn.className='node';btn.style.left=x+'%';btn.style.top=y+'%'
+ element(btn,'b',names[id]);element(btn,'span','Checking')
+ btn.onclick=()=>{selected=id;inspect()}
+}
+function mapPoint(id){let [x,y]=points[id]||[50,50];return [x*$('scene').clientWidth/100,y*$('scene').clientHeight/100]}
+function dependencies(){
+ $('dependencies').replaceChildren()
+ if(!data||offline)return
+ const agent=data.agents[selected]
+ if(!agent?.target||!['waiting','blocked'].includes(agent.mode))return
+ for(const target of agent.target.split(',')){
+  if(!Object.hasOwn(points,target))continue
+  const [x,y]=mapPoint(selected),[a,b]=mapPoint(target)
+  const mx=(x+a)/2,my=(y+b)/2,w=$('scene').clientWidth
+  const cx=Math.abs(y-b)<1?mx:mx+(mx>w/2?1:-1)*w*.23
+  const cy=Math.abs(y-b)<1?y-185:my
+  const line=shape('path',{d:'M'+x+' '+y+' Q'+cx+' '+cy+' '+a+' '+b,stroke:'#ffca74','stroke-width':2,'stroke-dasharray':'6 6',fill:'none'})
+  $('dependencies').append(line)
+ }
+}
+function wires(){dependencies();document.querySelectorAll('#wires line').forEach(l=>l.remove());for(const id of Object.keys(points)){let [x,y]=mapPoint(id);shape('line',{x1:x,y1:y,x2:'50%',y2:'50%',stroke:'#526882','stroke-dasharray':'4 5','stroke-width':1.5})}}
+new ResizeObserver(wires).observe($('scene'))
+function animate(e){
+ if(paused||offline)return
+ let from=e.sender==='chair'?'local':e.sender,to=e.target==='all'?null:e.target
+ const path=[mapPoint(from),mapPoint(null)]
+ if(to)path.push(mapPoint(to))
+ const dot=shape('circle',{r:5,fill:from==='local'?'#beacff':'#60e5c2'})
+ const anim=dot.animate(path.map(([x,y])=>({transform:'translate('+x+'px,'+y+'px)'})),{duration:to?1800:1050,easing:'ease-in-out'})
+ anim.onfinish=()=>dot.remove()
+}
+function motion(){ $('scene').classList.toggle('paused',paused);$('motion').textContent=paused?'Enable motion':'Pause motion';if(paused){serial++;replaying=false;$('playstate').textContent='Motion paused';document.querySelectorAll('#wires circle').forEach(d=>d.remove())}else $('playstate').textContent='Live events'}
+$('motion').onclick=()=>{paused=!paused;motion();inspect()};motion()
+$('replay').onclick=async()=>{
+ const ticket=++serial;replaying=true;inspect()
+ for(const e of data.events.slice(-6)){if(ticket!==serial)return;$('playstate').textContent='Replay · #'+e.cursor;animate(e);await new Promise(r=>setTimeout(r,1850))}
+ if(ticket===serial){replaying=false;$('playstate').textContent='Live events';inspect()}
+}
+function inspect(){
+ if(!data)return
+ dependencies()
+ const role=selected,a=data.agents[role],coord=role==='local',now=Date.now()/1000
+ for(const id in nodes)nodes[id].setAttribute('aria-pressed',String(id===role))
+ $('name').textContent=names[role];$('details').replaceChildren()
+ function field(k,v){const r=element($('details'),'div','');element(r,'dt',k);element(r,'dd',v)}
+ const status=nodes[role].querySelector('span')
+ $('mode').textContent=offline?'Last known state':status.textContent;$('mode').style.color=offline?colors.unknown:colors[status.textContent]
+ if(coord){
+ field('Last poll',fmt(data.checked));field('Watcher',data.services.watch?'Running':'Stopped');field('Reviewer monitor',data.services.monitor?'Running':'Stopped')
+ $('hint').textContent='The watcher checks presence every minute. A running watcher does not guarantee model availability.'
+ }else{
+ field('Last heartbeat',fmt(a.at));field('Expires',a.at?fmt(a.at+data.ttl):'—');field('Expected finish',a.due&&a.due<now?'Overdue · '+fmt(a.due):fmt(a.due));field('Waiting for',a.target?a.target.split(',').map(t=>names[t]).join(', '):'—');field('Pending request',a.pending?'#'+a.pending:'—')
+ $('hint').textContent=a.error?'Check reviewer login and permissions.':a.mode==='expired'?'Request a new signal. If the terminal is closed, reopen it and paste the resume prompt.':'A reconnect request sends a Kafka message. It cannot launch a closed terminal.'
+ }
+ $('request').hidden=$('copy').hidden=coord
+ $('request').disabled=offline||sending||!data.online||data.status==='production_ready'||(pending[role]?.until||0)>now
+ $('copy').disabled=coord
+ $('feedback').textContent=coord?'':(a.at&&pending[role]?.at&&a.at>pending[role].at?'Fresh heartbeat received':pending[role]?.message||'')
+ $('replay').disabled=paused||replaying||offline||!data.events.length
+ $('start').disabled=offline||sending||data.services.watch||data.status==='production_ready'
+ $('start').textContent=data.services.watch?'Monitor running':'Start monitor'
+}
+function draw(d){
+ data=d;offline=false
+ $('mission').textContent=d.thread+' / '+d.room+' / '+d.commit.slice(0,12)
+ $('sync').textContent='Updated '+new Date().toLocaleTimeString()+' · 5s refresh'
+ $('error').textContent=!d.online?'Kafka unavailable · Showing last known messages':d.error?'Coordinator poll failed. Check watcher logs.':''
+ $('broker').textContent=d.online?'Online':'Offline'
+ $('fresh').textContent=Object.values(d.agents).filter(a=>a.at&&a.mode!=='expired').length+' / 3'
+ $('votes').textContent=d.approvals+' / 3';$('blocks').textContent=d.blockers;$('guard').textContent=d.services.guardian?'Running':'Stopped'
+ for(const [id,el] of Object.entries(nodes)){
+ const mode=id==='local'?(!d.services.watch?'offline':d.error||!d.checked||Date.now()/1000-d.checked>180?'unknown':'running'):d.agents[id].mode
+ el.querySelector('span').textContent=mode;el.style.setProperty('--tone',colors[mode]||colors.unknown)
+ }
+ const old=$('events').scrollTop;$('events').replaceChildren()
+ for(const e of [...d.events].reverse()){
+ const line=element($('events'),'div','');line.className='event'
+ element(line,'span','#'+e.cursor);element(line,'time',fmt(e.at));element(line,'strong',names[e.sender]+' → '+names[e.target]);element(line,'span',e.action)
+ }
+ if(!d.events.length)element($('events'),'p','No recent signals')
+ $('events').scrollTop=old
+ if(last!==null&&!replaying)d.events.filter(e=>e.cursor>last).slice(-6).forEach((e,i)=>setTimeout(()=>animate(e),i*280))
+ last=d.events.at(-1)?.cursor??last
+ inspect()
+}
+async function load(){
+ if(busy)return
+ busy=true
+ try{const r=await fetch('/monitor/state',{cache:'no-store',signal:AbortSignal.timeout(9000)});if(!r.ok)throw Error(r.status===409?'Create a mission in Goals first.':'Monitor unavailable.');draw(await r.json())}
+ catch(e){offline=true;$('sync').textContent='Disconnected';$('error').textContent=e.message;inspect()}
+ finally{busy=false}
+}
+async function send(action){
+ const role=selected;sending=true;inspect()
+ try{const r=await fetch('/monitor/control',{method:'POST',headers:{'Content-Type':'application/json','X-Ayllu':'monitor'},body:JSON.stringify(action==='start'?{action}:{action,agent:role})})
+ const d=await r.json();if(!r.ok)throw Error(d.detail||'Action failed')
+ if(action==='start'){$('sync').textContent=d.message;setTimeout(load,1500)}else pending[role]={...d,until:Date.now()/1000+60}
+ }catch(e){if(action==='start')$('error').textContent=e.message;else pending[role]={message:e.message}}
+ finally{sending=false;inspect()}
+}
+$('refresh').onclick=load;$('start').onclick=()=>send('start');$('request').onclick=()=>send('reconnect')
+$('copy').onclick=async()=>{
+ const role=selected
+ try{await navigator.clipboard.writeText('Use Ayllu Kafka for '+data.thread+'. Read inbox and goal_status, respond to outstanding requests, and report your actual status with mission_heartbeat. Include an ETA when working.');$('feedback').textContent='Prompt copied.'}
+ catch{$('feedback').textContent='Copy unavailable. Read inbox and goal_status, then publish your current heartbeat.'}
+}
+load();setInterval(load,5000)
+</script></body></html>
