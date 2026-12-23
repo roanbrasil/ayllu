@@ -34,6 +34,7 @@ Each thread allows three coordination attempts including summaries and failures.
 See the [collaboration lab](docs/COLLABORATION.md) for local debate, verified model selection and Git worktrees.
 
 The optional [Ayllu Agentic Protocol (AAP) draft](protocol/aap/SPEC.md) lets a Rust consumer check the votes behind a debate decision.
+Adapt a decision for MCP, A2A or an event stream with the experimental [AI Native Protocol](protocol/ai-native/SPEC.md).
 
 For contributors, see the [code and test map](docs/STRUCTURE.md).
 

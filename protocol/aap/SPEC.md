@@ -39,3 +39,7 @@ If every ballot selects the same eligible label, status must be consensus and wi
 The [Python producer](../../ayllu_core/collaboration/aap.py) returns the record in the decision field and publishes it as the text of a decision event on the selected broker. Rust validates one record on standard input. Other languages can implement the same checks using [the fixture](split.json). The Rust binary is optional.
 
 [MCP](https://modelcontextprotocol.io/specification/latest/architecture) exposes the debate tool. [A2A](https://a2a-protocol.org/latest/specification/) describes agent discovery, tasks and artifacts. A future A2A binding could carry this record as structured data. This draft implements no A2A binding. Task auctions, verified results and human approval remain separate Ayllu workflows.
+
+## Parent profile
+
+When carried through [AI Native Protocol 0.1](../ai-native/SPEC.md), this record uses the [ayllu/aap/0.1 manifest](../ai-native/aap.json). The bridge validates the original ballots and inherits thread consistency and report-only semantics. A standalone AAP consumer continues to read the original JSON.
