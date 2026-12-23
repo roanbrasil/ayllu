@@ -63,6 +63,17 @@ def ingest(state, rows, thread, now):
                         peer["started"] = stamp
                         break
         state["peers"][sender] = peer
+        timeline = state.setdefault("timeline", [])
+        timeline.append(
+            {
+                "cursor": row["cursor"],
+                "at": stamp,
+                "sender": sender,
+                "target": target or "team",
+                "action": mode,
+            }
+        )
+        del timeline[:-40]
         handoff = state.get("handoffs", {}).get(sender)
         if (
             handoff
@@ -72,6 +83,7 @@ def ingest(state, rows, thread, now):
             and f"ack={handoff['cursor']}" in parts[2:]
         ):
             handoff["ack"] = row["cursor"]
+            timeline[-1]["ack"] = handoff["cursor"]
 
 
 def followup(peer, now):
@@ -188,6 +200,18 @@ def requests(g, state, now):
                 pending.pop(role)
         elif peer.get("due", 0) > now and pending.get(role, ("",))[0] == "progress":
             pending.pop(role)
+    for agent, (action, item) in list(pending.items()):
+        last = state.get("handoffs", {}).get(agent, {})
+        if (
+            action == "progress"
+            and last.get("action") == action
+            and last.get("item") == item
+            and last.get("round") == g["round"]
+            and "ack" not in last
+            and last.get("count", 0) >= 2
+            and state["peers"].get(agent, {}).get("at", 0) <= last["at"]
+        ):
+            del pending[agent]
     return {
         a: v
         for a, v in pending.items()
@@ -325,12 +349,36 @@ def coordinate_once(store, team, choose):
         event = team.bus.send(sender, msg, "message", store.thread, agent)
         sent = time.time()
         state["sent"][agent] = sent
-        state.setdefault("handoffs", {})[agent] = {
+        handoffs = state.setdefault("handoffs", {})
+        previous = handoffs.get(agent, {})
+        same = (
+            previous.get("action") == action
+            and previous.get("item") == item
+            and previous.get("round") == g["round"]
+            and not previous.get("ack")
+            and state["peers"].get(agent, {}).get("at", 0) <= previous["at"]
+        )
+        handoffs[agent] = {
+            "item": item,
+            "round": g["round"],
+            "since": previous["since"] if same else sent,
+            "count": previous["count"] + 1 if same else 1,
             "cursor": event["cursor"],
             "at": event.get("timestamp", sent),
             "sender": sender,
             "action": action,
         }
+        timeline = state.setdefault("timeline", [])
+        timeline.append(
+            {
+                "cursor": event["cursor"],
+                "at": sent,
+                "sender": sender,
+                "target": agent,
+                "action": action,
+            }
+        )
+        del timeline[:-40]
         if action in ("estimate", "overdue"):
             peer = state["peers"][agent]
             state.setdefault("prompts", {})[agent] = {

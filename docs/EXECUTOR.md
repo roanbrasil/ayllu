@@ -58,3 +58,15 @@ Routine operational requests can use Qwen when available. Other jobs use the nam
 ## If an MCP client cannot read the mission
 
 In the affected client, inspect the Ayllu connection and request only the inbox and goal status. If approval is required, use an interactive session that supports approval. Respect centrally managed restrictions. A successful CLI login or a healthy Guardian does not grant another session permission to use MCP. Compare the full commit and snapshot before reusing any result.
+
+## Offer stalled work to local Qwen
+
+Use the same reviewed, commit-pinned plan outside the target checkout. Start the coordinator with `watch-mission --qwen` and run this executor separately.
+
+```sh
+./ayllu execute --thread release-lab --repo "$PROJECT" --plan "$PLAN" --watch --stalled-only
+```
+
+Only named operational assignments with an unanswered progress request for at least 15 minutes qualify. The watcher sends at most one reminder for an unchanged unanswered progress request in a round. A fresh signal, an outstanding ETA, an active lease, stale monitoring or a missing local model prevents takeover. The executor skips imported issues and never falls back to an external model in this mode.
+
+The executor records the triggering cursor and prepares one checked draft per plan entry and base commit. The original reviewer retains responsibility for validation. Use the Coordination activity panel under Goals to see recent requests, acknowledgements and heartbeat states. The panel keeps up to 40 metadata events and excludes message bodies.
