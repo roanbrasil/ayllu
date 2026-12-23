@@ -119,6 +119,10 @@ class Integration(unittest.TestCase):
             c.touch(job, job["data"], "accepted")
             self.assertEqual(c.memory("boundary")[0]["artifact"], "verified")
             self.assertFalse(c.memory("boundary", "not found"))
+            with patch.dict(os.environ, AYLLU_EMBED="off"):
+                found = c.memory("boundary", "fix", semantic=True)
+                self.assertEqual(found[0]["method"], "keywords")
+                self.assertFalse(c.memory("other", "fix", semantic=True))
 
     def test_routes(self):
         from ayllu_core.collaboration.council import LOCAL

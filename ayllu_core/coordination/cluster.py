@@ -201,15 +201,21 @@ class Cluster:
             plan,
         )
 
-    def memory(self, kind, search=""):
-        return self.query(
+    def memory(self, kind, search="", semantic=False):
+        from ayllu_core.collaboration.memory import rank_verified
+
+        if semantic and not 1 <= len(search.strip()) <= 1500:
+            raise ValueError("Semantic search requires a query of 1–1500 characters")
+        rows = self.query(
             """SELECT plan,step,updated,data->'task'->>'goal' goal,
           data->'result'->>'worker' worker,left(data->'result'->>'artifact',4000) artifact
           FROM ay_jobs WHERE room=%s AND status='accepted' AND data->'task'->>'kind'=%s
-          AND strpos(lower(data->'task'->>'goal'),lower(%s))>0 ORDER BY updated DESC LIMIT 10""",
+          AND strpos(lower(data->'task'->>'goal'),lower(%s))>0 ORDER BY updated DESC,id LIMIT %s""",
             kind,
-            search,
+            "" if semantic else search,
+            50 if semantic else 10,
         )
+        return rank_verified(rows, search.strip()) if semantic else rows
 
     def routes(self):
         from ayllu_core.collaboration.council import LOCAL

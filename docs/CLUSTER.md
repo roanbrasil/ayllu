@@ -130,3 +130,9 @@ kubectl exec deployment/demo-node -c fleet -- python -m ayllu_core fleet submit 
 For a remote cluster, publish a versioned image to your registry and set image accordingly. Override coordinators, room, chaskiURL or databaseSecret as needed. For Kafka use `--set broker=kafka --set kafkaBootstrap=kafka:9092`. Pass matching broker and room flags to CLI commands. Use a short lowercase release name so pod names fit the 64-character registry limit.
 
 The chart uses soft placement across hosts. A single worker limits capacity. Use a distinct registered name and configured adapter for each additional worker. Database replication, broker availability and failover between hosts remain infrastructure responsibilities.
+
+## Search accepted work by meaning
+
+In a cluster MCP session, ask “Call recall_verified with kind boundary, search inclusive threshold and semantic true. Show the goal, score and method for each result.”
+
+The search compares up to 50 recently accepted goals from that room and task kind. Only the query and short goal descriptions go to local Ollama. The response includes up to ten artifact previews. Scores measure similarity, not correctness. The embedding and keyword methods have different scales. Keyword matching takes over if the model is disabled, unavailable or returns invalid vectors. Omit semantic to keep substring search.

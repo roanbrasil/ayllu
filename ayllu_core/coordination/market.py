@@ -3,7 +3,6 @@
 import argparse
 import concurrent.futures
 import json
-import math
 import os
 import re
 import signal
@@ -12,10 +11,9 @@ import sys
 import uuid
 from pathlib import Path
 
-import httpx
-
-from ayllu_core.evaluation.evidence import Evidence
+from ayllu_core.collaboration.memory import similarity
 from ayllu_core.coordination.recovery import Journal, RecoveryRequired
+from ayllu_core.evaluation.evidence import Evidence
 from ayllu_core.runtime.team import Team
 
 
@@ -23,35 +21,7 @@ def recall(team, query, limit=3):
     notes = [e for e in team.history() if e["kind"] == "memory"][-50:]
     if not notes:
         return []
-    texts = [query[:1500]] + [e["text"][:1500] for e in notes]
-    try:
-        if os.getenv("AYLLU_EMBED") == "off":
-            raise ValueError("Keyword mode")
-        with httpx.Client(trust_env=False, timeout=10) as client:
-            vectors = (
-                client.post(
-                    "http://127.0.0.1:11434/api/embed",
-                    json={"model": os.getenv("AYLLU_EMBED", "bge-m3"), "input": texts},
-                )
-                .raise_for_status()
-                .json()["embeddings"]
-            )
-
-        if len(vectors) != len(texts) or not vectors[0]:
-            raise ValueError("Incomplete embeddings")
-
-        def norm(v):
-            return math.sqrt(sum(x * x for x in v)) or 1
-
-        q = vectors[0]
-        scores = [
-            sum(a * b for a, b in zip(q, v)) / (norm(q) * norm(v)) for v in vectors[1:]
-        ]
-        method = "embedding"
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        terms = [set(re.findall(r"\w+", s.casefold())) for s in texts]
-        scores = [len(t & terms[0]) / max(1, len(t | terms[0])) for t in terms[1:]]
-        method = "keywords"
+    scores, method = similarity(query, [e["text"] for e in notes])
     ranked = sorted(zip(scores, notes), key=lambda p: p[0], reverse=True)
     return [
         {

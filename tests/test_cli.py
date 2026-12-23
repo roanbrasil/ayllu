@@ -21,6 +21,8 @@ class CommandLine(unittest.TestCase):
     def test_commands_load(self):
         for name in (
             "check",
+            "sample",
+            "connect",
             "fleet",
             "market",
             "trial",
@@ -33,6 +35,7 @@ class CommandLine(unittest.TestCase):
             with self.subTest(name=name):
                 result = subprocess.run(
                     [sys.executable, "-m", "ayllu_core", name, "--help"],
+                    check=False,
                     cwd=ROOT,
                     text=True,
                     capture_output=True,
@@ -40,3 +43,24 @@ class CommandLine(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn("usage:", result.stdout)
+
+    def test_sample_clients(self):
+        from tempfile import TemporaryDirectory
+
+        from ayllu_core.cli.connect import client_command
+        from ayllu_core.cli.local_config import configure
+
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "demo dir"
+            specs = configure(path, "langchain", "kafka", "kafka-demo", strict=True)
+            for client, settings in specs.items():
+                self.assertEqual(settings["args"][1], client)
+                self.assertEqual(
+                    settings["args"][-3:], ["kafka", "--room", "kafka-demo"]
+                )
+                cmd = client_command(client, settings, True)
+                self.assertIn("mcp", cmd)
+            (path / ".mcp.json").write_text("{}")
+            with self.assertRaises(ValueError):
+                configure(path, "langchain", "kafka", "kafka-demo", strict=True)
+            self.assertEqual((path / ".mcp.json").read_text(), "{}")
