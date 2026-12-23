@@ -266,6 +266,32 @@ def goal_status(thread: str) -> dict[str, Any]:
 
 
 @server.tool()
+def roadmap_next(thread: str, revision: str) -> dict[str, Any]:
+    """Atomically claim one assigned or available idea, or return the existing lease."""
+    from ayllu_core.coordination.assignments import next_assignment
+
+    with mission(thread).transaction() as state:
+        return next_assignment(state, args.agent, revision)
+
+
+@server.tool()
+def roadmap_work(
+    thread: str,
+    item: str,
+    revision: str,
+    action: Literal["claim", "renew", "release", "submit", "accept", "return"],
+    ticket: str = "",
+    evidence: str = "",
+) -> dict[str, Any]:
+    """Claim an idea for 20 minutes. Pass the ticket for later actions. Use the full
+    goal_status revision. Submit and review with concise, non-sensitive evidence."""
+    from ayllu_core.coordination.assignments import transition
+
+    with mission(thread).transaction() as state:
+        return transition(state, args.agent, action, item, revision, ticket, evidence)
+
+
+@server.tool()
 def goal_review(
     thread: str,
     epoch: str,

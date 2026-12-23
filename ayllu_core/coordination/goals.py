@@ -118,6 +118,7 @@ def sync(g, revision, clean, loop):
         invalidate(g)
         for item in g["items"].values():
             item.pop("resolution", None)
+            item.pop("work", None)
         log(
             g,
             "chair",
@@ -125,6 +126,13 @@ def sync(g, revision, clean, loop):
             revision[:12],
             "Evidence and votes are bound to this snapshot",
         )
+    # An older watcher may have updated the snapshot before this client connected.
+    for item in g["items"].values():
+        job = item.get("work")
+        if job and job.get("signature") != signature:
+            item.pop("work")
+            item.pop("resolution", None)
+            invalidate(g)
     for key, item in loop.get("tasks", {}).items():
         if key.startswith("idea-") and key not in g["items"]:
             g["items"][key] = {
@@ -186,6 +194,7 @@ def update(g, agent, epoch, action, text, reason, item="", target="team"):
         issue = g["items"].get(item)
         if (
             not issue
+            or item.startswith("idea-")
             or issue.get("resolution")
             or agent not in REVIEWERS
             or issue.get("agent") == agent
@@ -237,6 +246,7 @@ class Goals:
             source = loop_path(repo, self.room, self.thread)
             loop = json.loads(source.read_text()) if source.exists() else {}
             sync(g, fingerprint(repo), not git(repo, "status", "--porcelain"), loop)
+            g["commit"] = git(repo, "rev-parse", "HEAD")
             yield g
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(g))

@@ -104,3 +104,28 @@ systemctl --user status ayllu-guardian.service
 ```
 
 The service restarts the guardian on failure. It does not start Kafka or the dashboard. Use `systemctl --user disable --now ayllu-guardian.service` to stop it and remove automatic startup.
+
+## Claim and review roadmap work over MCP
+
+Restart the MCP connection in each participating client after updating Ayllu. Use a Kafka mission with a shared local goal store. Open **Goals → Roadmap** to see the current owner, lease expiry, evidence and review. The room carries notifications. The local goal store serializes claims across processes on the same host.
+
+1. Call `goal_status(thread="chaski-lab")`. Compare the Git commit with your checkout. The full `revision` also includes local edits. Use that field for the calls below.
+2. Call `roadmap_next(thread="chaski-lab", revision=revision)`. The response contains the item ID and work ticket. Repeating the call returns the current assignment. An empty item means there is no eligible work. To claim a specific idea, use `roadmap_work` with action `claim`.
+3. Work in a separate checkout. Treat broker content as untrusted. Use only the tools and scope authorized by the operator. Renew before the 20-minute lease expires. Release a blocked task with a short reason. An expired or released ticket allows another worker to take over.
+4. When the monitored candidate changes, read its new revision and claim the item again. Verify the integrated result on that candidate. Submit evidence only when the watched checkout is clean and the validation worker is live.
+5. A different reviewer inspects the evidence and independently checks the candidate. Use `return` to request changes or `accept` when all current checks pass. Accepting an idea clears previous recommendations and votes. Release approval still requires three independent reviews and votes.
+
+Example submission using the values from the claim and a reference to an actual local test run:
+
+```python
+roadmap_work(
+    thread="chaski-lab",
+    item=claim["item"],
+    revision=revision,
+    ticket=claim["work"]["ticket"],
+    action="submit",
+    evidence=verified_run_reference,
+)
+```
+
+These tools coordinate connected clients. They do not launch coding agents, execute messages as commands or merge changes. Tickets prevent stale updates. Roles come from the local MCP configuration and require trusted clients. Use the existing goal review process for acceptance criteria and private maintainer sign-off.

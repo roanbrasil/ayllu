@@ -35,6 +35,7 @@ function draw(g){
  const bar=add(goal,'div','','row')
  add(bar,'b',g.status.replaceAll('_',' ')+' · '+Object.keys(g.votes).length+'/3 approvals',g.status==='production_ready'?'pass':'warn')
  add(bar,'small','Snapshot '+g.revision.slice(0,12)+' · '+(g.clean?'Clean checkout':'Local edits')+' · '+(g.live?'Checks connected':'Checks stale'))
+ if(g.commit)add(goal,'small','Git HEAD · '+g.commit)
  const grid=add(root,'div','','grid')
  for(const a of g.reviewers){
  const card=add(grid,'article'),head=add(card,'div','','row')
@@ -52,8 +53,26 @@ function draw(g){
  if(!Object.keys(g.checks).length)add(checks,'p','Start ayllu loop for this room, thread and checkout.')
  for(const [k,v] of Object.entries(g.checks)){const line=add(checks,'div','','row line');add(line,'span',k);add(line,'b',v,v==='passed'?'pass':'warn')}
  if(g.summary){add(checks,'strong','Local operations · unverified');add(checks,'p',g.summary)}
+ const ideas=Object.entries(g.items).filter(([k])=>k.startsWith('idea-'))
+ if(ideas.length){
+ const queue=block('Roadmap · '+ideas.filter(([,i])=>!i.resolution).length+' open')
+ for(const [key,item] of ideas){
+ const job=item.work||{}
+ const expired=job.status==='working'&&job.expires*1000<=Date.now()
+ const status=item.resolution?'Accepted':expired?'Lease expired':({working:'In progress',submitted:'Needs peer review',released:'Available',returned:'Changes requested'}[job.status]||'Queued')
+ const line=add(queue,'div','','line'),row=add(line,'div','','row')
+ add(row,'strong',job.agent||item.owner)
+ add(row,'b',status,item.resolution?'pass':'warn')
+ add(line,'p',item.text)
+ add(line,'small',key+(job.attempt?' · Attempt '+job.attempt:''))
+ if(job.expires&&!expired)add(line,'small','Reserved until '+new Date(job.expires*1000).toLocaleString())
+ if(job.evidence)add(line,'p','Evidence · '+job.evidence)
+ if(job.review)add(line,'small','Review by '+job.reviewer+' · '+job.review)
+ }
+ }
  const items=block('Acceptance criteria & open work')
  for(const [key,item] of Object.entries(g.items)){
+ if(key.startsWith('idea-'))continue
  const line=add(items,'div','','line')
  add(line,'b',key+' · '+item.owner+' · '+(item.resolution?'Resolved':'Open'),item.resolution?'pass':'warn')
  add(line,'p',item.text);if(item.reason)add(line,'small',item.reason)
@@ -75,7 +94,7 @@ async function load(){
  $('back').href='/activity?thread='+encodeURIComponent(d.thread)
  $('form').hidden=!!d.goal
  $('notice').textContent=d.auto?'External review enabled. The goal, criteria and check status may be sent to configured providers.':'External review disabled. Reviewers can contribute via MCP.'
- if(d.goal&&JSON.stringify(d.goal)!==last){draw(d.goal);last=JSON.stringify(d.goal)}
+ if(d.goal&&(JSON.stringify(d.goal)!==last||Object.values(d.goal.items).some(i=>i.work?.status==="working"))){draw(d.goal);last=JSON.stringify(d.goal)}
  $('sync').textContent='Updated '+new Date().toLocaleTimeString()
  }catch{$('sync').textContent='Offline · previous results may be stale'}finally{waiting=false}
 }
