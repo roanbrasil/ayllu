@@ -73,3 +73,45 @@ class Interventions(unittest.TestCase):
                 (head, 1, "different"),
             )
             self.assertEqual(result["diff_check"], "passed")
+
+    def test_cycle_survives_restart_and_escalates_once(self):
+        import json
+        from unittest.mock import patch
+
+        store = Mock(thread="lab")
+        store.transaction.side_effect = lambda: nullcontext(self.g)
+        team = Mock()
+        team.bus.send.return_value = {"cursor": 9}
+        for t in [1000, 1200, 1901, 2802, 2900]:
+            self.g["coordination"]["peers"] = {
+                "codex": {"at": t, "mode": "waiting", "target": "gemini"},
+                "gemini": {"at": t, "mode": "waiting", "target": "codex"},
+            }
+            with patch(
+                "ayllu_core.coordination.intervention.time.time", return_value=t
+            ):
+                intervene(store, team)
+            self.g = json.loads(json.dumps(self.g))
+        self.assertEqual(
+            [x.args[-1] for x in team.bus.send.call_args_list],
+            ["codex", "gemini", "all"],
+        )
+        self.g["coordination"]["peers"] = {}
+        intervene(store, team)
+        self.assertFalse(self.g["assistance"])
+
+    def test_orphan_and_permissions(self):
+        from ayllu_core.coordination.stalls import dispatch, progress
+
+        self.g["coordination"]["questions"] = {"91": {"waiting": ["codex"], "at": 100}}
+        self.g["errors"]["codex"] = "PolicyBlocked"
+        self.peers["codex"] = {"at": 1050, "mode": "waiting"}
+        queue = {}
+        cases = dispatch(self.g, queue, 1100)
+        self.assertEqual(cases["request-91-codex"]["owner"], "operator")
+        self.g["items"]["C1"]["work"] = {"expires": 1200}
+        before = progress(self.g)
+        self.g["items"]["C1"]["work"]["expires"] = 1800
+        self.assertEqual(before, progress(self.g))
+        self.g["items"]["C1"]["work"]["evidence"] = "verified"
+        self.assertNotEqual(before, progress(self.g))

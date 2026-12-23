@@ -167,6 +167,13 @@ def sync(g, revision, clean, loop):
         for k, v in loop.get("tasks", {}).items()
         if not k.startswith("idea-")
     }
+    g["check_plan"] = digest(
+        sorted(
+            (k, v.get("signature"))
+            for k, v in loop.get("tasks", {}).items()
+            if not k.startswith("idea-")
+        )
+    )
     signature = digest(
         [
             revision,
@@ -218,7 +225,10 @@ def sync(g, revision, clean, loop):
 
 
 def blockers(g):
-    missing = []
+    from ayllu_core.coordination.candidate import fault
+
+    reason = fault(g)
+    missing = ["Operator: " + reason] if reason else []
     if not g["live"]:
         missing.append("Waiting for current validation worker")
     if not g["clean"]:
@@ -240,7 +250,12 @@ def view(g):
     gaps = blockers(g)
     ready = not gaps and reviewed(g) and all(a in g["votes"] for a in REVIEWERS)
     return {
-        **{k: v for k, v in g.items() if k not in ("pending", "attempts", "executions")},
+        **{
+            k: v
+            for k, v in g.items()
+            if k not in ("previous_runs", "pending", "attempts", "executions")
+        },
+        "candidate_issue": next((x for x in gaps if x.startswith("Operator:")), None),
         "blockers": gaps,
         "status": "production_ready" if ready else "blocked" if gaps else "review",
         "reviewers": list(REVIEWERS),
@@ -258,6 +273,8 @@ def update(g, agent, epoch, action, text, reason, item="", target="team"):
         raise ValueError("Stale review. Read goal_status again.")
     text, reason = required_text(text), required_text(reason)
     record = {"text": text, "reason": reason, "agent": agent}
+    if g.get("manifest"):
+        record.update(run=g["manifest"]["run"], commit=g["commit"])
     if action in ("question", "finding", "reject"):
         item = "R" + str(len(g["history"]) + 1)
         g["items"][item] = dict(**record, kind=action, owner=target)
@@ -319,6 +336,28 @@ class Goals:
             loop = json.loads(source.read_text()) if source.exists() else {}
             sync(g, fingerprint(repo), not git(repo, "status", "--porcelain"), loop)
             g["commit"] = git(repo, "rev-parse", "HEAD")
+            if (
+                g.get("manifest")
+                and not g.get("candidate_fault")
+                and (
+                    g["manifest"]["commit"] != g["commit"]
+                    or not g["clean"]
+                    or g["manifest"]["checks"] != g["check_plan"]
+                )
+            ):
+                g["candidate_fault"] = "Monitored input changed. Pin a new run"
+                invalidate(g)
+            if g.get("manifest", {}).get("plan_path") and not g.get("candidate_fault"):
+                from ayllu_core.coordination.candidate import inspect_run
+                from ayllu_core.coordination.operations import load_plan
+
+                selected = g["manifest"]
+                checkout = selected["checkout"]
+                try:
+                    plan = load_plan(selected["plan_path"], checkout, g["project"])
+                except (OSError, ValueError):
+                    plan = None
+                inspect_run(g, checkout, plan)
             yield g
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(g))

@@ -61,3 +61,17 @@ Resolve findings with evidence from the shared snapshot. Submit roadmap tickets 
 - Enable **Check MCP connection** by passing `--reconnect-client gemini` to the web server for the kafka-demo profile. The same option accepts codex or claude. An expired client can run one bounded check. Wait three minutes before a manual retry. A successful probe verifies the connection only. Resume the original interactive client to keep working.
 
 The theme switch applies to all three pages in the same browser. Pause motion on the map to keep receiving updates without animations.
+
+## Pin an operations run
+
+For missions with a trusted operations plan, first stop the watcher and finish outstanding assignments. Check that the monitored repository and candidate checkout are clean at the same commit. Keep the plan outside both repositories, writable only by its owner. Its `base` must be the full commit ID.
+
+```sh
+./ayllu goal pin --thread chaski-lab --room kafka-demo \
+  --commit "$(git -C "$PROJECT" rev-parse HEAD)" \
+  --candidate-repo "$CANDIDATE" --operations-plan "$PLAN"
+```
+
+Restart the Guardian with the same candidate and plan. Pinning creates a new run and clears previous recommendations and approvals. Prior operations reports remain in the local mission file under `previous_runs`. The command never switches a branch. A different checkout, modified plan or dirty candidate blocks approval. Correct the inputs and pin again. Older operations reports without a run ID require a fresh run. Missions without operations checks can continue without pinning.
+
+Read `candidate_issue` and `assistance` in MCP `goal_status`. The monitor shows the operator warning and the current follow-up owner. A follow-up asks for help without transferring a lease. Circular waits trigger assistance immediately. A request with no answer or handoff without a receipt triggers assistance after 15 minutes. The coordinator asks one available reviewer, waits 15 minutes, then tries one alternate before escalating to the operator. If nobody is available it escalates immediately. A ping or lease renewal alone does not count as progress.

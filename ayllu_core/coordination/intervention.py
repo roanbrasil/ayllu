@@ -143,6 +143,9 @@ def intervene(store, team, candidate_repo=None):
         if previous.get("round") != g["round"]:
             previous = {}
         active = actions(g, now, candidate, g.get("coordination_stalled", False))
+        from ayllu_core.coordination.stalls import dispatch
+
+        dispatch(g, active, now)
         sent = {
             key: value
             for key, value in previous.get("sent", {}).items()
@@ -183,4 +186,9 @@ def intervene(store, team, candidate_repo=None):
             if current["round"] != report["round"]:
                 return
             current["intervention"]["sent"][key] = event["cursor"]
+            issue, _, stage = key.rpartition("-")
+            case = current.get("assistance", {}).get(issue)
+            if case and case["stage"] == stage:
+                case["sent"] = True
+                case["deadline"] = time.time() + TTL
         print("Intervention", key, who, event["cursor"], flush=True)

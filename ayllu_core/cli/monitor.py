@@ -216,6 +216,8 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                 ),
                 "thread": store.thread,
                 "room": store.room,
+                "assistance": list(g.get("assistance", {}).values()),
+                "candidate_issue": view(g)["candidate_issue"],
                 "commit": g.get("commit", ""),
                 "checked": c.get("checked"),
                 "triage": {

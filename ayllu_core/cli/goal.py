@@ -195,6 +195,12 @@ def main(argv=None, *, root=STATE):
         "--out", type=Path, help="Write plan JSON to this path instead of stdout"
     )
 
+    pin = sub.add_parser(
+        "pin", help="Start a new candidate run and invalidate approvals"
+    )
+    for name in ("thread", "commit", "candidate-repo", "operations-plan"):
+        pin.add_argument("--" + name, required=True)
+    pin.add_argument("--room", default="kafka-demo")
     for action in ("report", "next", "sync-issues"):
         p = sub.add_parser(action)
         p.add_argument("--thread", required=True)
@@ -217,6 +223,18 @@ def main(argv=None, *, root=STATE):
             return 0
 
         store = Goals(args.room, args.thread, root=root)
+        if args.action == "pin":
+            from ayllu_core.coordination.candidate import pin as start_run
+            from ayllu_core.coordination.operations import load_plan
+
+            with store.transaction() as g:
+                plan = load_plan(
+                    args.operations_plan, args.candidate_repo, g["project"]
+                )
+                manifest = start_run(g, args.commit, args.candidate_repo, plan)
+                manifest["plan_path"] = str(Path(args.operations_plan).resolve())
+            print(json.dumps(manifest, indent=2))
+            return 0
         if args.action == "next":
             from ayllu_core.coordination.next_steps import display, next_steps
 

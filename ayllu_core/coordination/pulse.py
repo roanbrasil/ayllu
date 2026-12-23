@@ -449,7 +449,8 @@ def coordinate_once(store, team, choose):
             "handoff": "Coordinate dependencies before editing.",
             "evidence": "Report the test and result for this snapshot.",
         }[decision["focus"]]
-        msg = f"[coordination] {task} ({item}). HEAD {g['commit'][:12]}. {focus} Reply via discuss every 10 min while active: [heartbeat] working eta=20m (replace 20 with your estimate), [heartbeat] waiting <peer>, [heartbeat] blocked or [heartbeat] idle. Append ack=<this message cursor> to acknowledge. Keep sensitive details private."
+        run_tag = " Run " + g["manifest"]["run"] + "." if g.get("manifest") else ""
+        msg = f"[coordination] {task} ({item}). HEAD {g['commit'][:12]}.{run_tag} {focus} Reply via discuss every 10 min while active: [heartbeat] working eta=20m (replace 20 with your estimate), [heartbeat] waiting <peer>, [heartbeat] blocked or [heartbeat] idle. Append ack=<this message cursor> to acknowledge. Keep sensitive details private."
         event = team.bus.send(sender, msg, "message", store.thread, agent)
         sent = time.time()
         state["sent"][agent] = sent
@@ -460,7 +461,6 @@ def coordinate_once(store, team, choose):
             and previous.get("item") == item
             and previous.get("round") == g["round"]
             and not previous.get("ack")
-            and state["peers"].get(agent, {}).get("at", 0) <= previous["at"]
         )
         handoffs[agent] = {
             "item": item,
