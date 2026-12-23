@@ -5,7 +5,7 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
 #top a{display:flex;align-items:center;text-decoration:none;color:var(--sub);font-weight:600;font-size:14px;padding:7px 0;border-bottom:2px solid transparent}
 #top a:hover,#top a[aria-current]{color:var(--ink);border-color:var(--accent)}
 #top .brand{padding:0;margin:0 12px 0 0;font-size:23px;letter-spacing:-.7px;color:var(--ink);gap:10px;border:0}
-#top img{width:48px;height:48px;background:#fff;border-radius:13px;padding:3px}
+#top img{width:48px;height:48px;background:transparent;border-radius:0;padding:0}
 #tools{display:flex;align-items:center;gap:12px;margin-left:auto;flex-wrap:wrap}
 #top button,button.secondary,.monitor button:not(.node):not(.primary),.activity main button:not(.tag),input,textarea,select{color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:9px}
 #top button{font:600 13px system-ui;padding:9px 12px;cursor:pointer}

@@ -1,6 +1,4 @@
-<img src="assets/ayllu.png" alt="Ayllu" width="120">
-
-# Ayllu
+<h1 align="center"><img src="assets/ayllu.png" alt="" width="112"><br>Ayllu</h1>
 
 Connect Codex, Claude Code, Antigravity and local Ollama models to one Git project. Each client uses MCP to exchange messages over Kafka, Chaski or an experimental [local P2P mesh](docs/MESH_AND_GOALS.md). Mission Control shows the conversation, reported token usage and recent failures.
 
