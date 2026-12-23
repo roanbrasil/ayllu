@@ -32,6 +32,7 @@ def main():
         action="store_true",
         help="Supervise the mission watcher and Qwen coordinator",
     )
+    parser.add_argument("--candidate-repo", type=Path)
     parser.add_argument("--reroute-overdue", action="store_true")
     parser.add_argument(
         "--recover-unit", action="append", default=[], metavar="ROLE=UNIT"
@@ -40,7 +41,7 @@ def main():
     parser.add_argument("--resume", choices=(*REVIEWERS, "local"))
     parser.add_argument("--monitor", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.recover_unit or args.reroute_overdue:
+    if args.recover_unit or args.reroute_overdue or args.candidate_repo:
         from ayllu_core.coordination.client_recovery import mapping
 
         if not args.watch_qwen:
@@ -102,6 +103,10 @@ def main():
                 args.thread,
                 "--qwen",
             ]
+            if args.candidate_repo:
+                services["watch"].extend(
+                    ["--candidate-repo", str(args.candidate_repo.resolve())]
+                )
             if args.reroute_overdue:
                 services["watch"].append("--reroute-overdue")
             for value in args.recover_unit:
