@@ -121,3 +121,85 @@ class Operations(unittest.TestCase):
         self.job["check"][-1] = "import time; time.sleep(30)"
         self.assertEqual(self.execute(), "review")
         self.assertEqual(self.g["operations"]["checks"]["example"], "timeout")
+
+    def test_pinned_run_quarantines_changes(self):
+        from ayllu_core.coordination.candidate import fault, inspect_run, pin
+
+        self.g.update(commit=self.base, clean=True, check_plan="checks")
+        plan = self.plan()
+        first = pin(self.g, self.base, self.repo, plan)
+        self.assertTrue(fault(self.g))
+        self.assertEqual(self.execute(), "passed")
+        self.assertIsNone(fault(self.g))
+        self.g["votes"]["codex"] = {"reason": "test"}
+        inspect_run(self.g, self.repo, {**plan, "jobs": {}})
+        self.assertFalse(self.g["votes"])
+        self.assertTrue(fault(self.g))
+        inspect_run(self.g, self.repo, plan)
+        self.assertTrue(fault(self.g))
+        second = pin(self.g, self.base, self.repo, plan)
+        self.assertNotEqual(first["run"], second["run"])
+        self.assertEqual(self.g["previous_runs"][-1]["operations"]["run"], first["run"])
+        self.assertTrue(fault(self.g))
+        self.assertEqual(self.execute(), "passed")
+        self.assertIsNone(fault(self.g))
+
+    def test_clean_different_checkout_rejected(self):
+        from ayllu_core.coordination.candidate import pin
+
+        self.g.update(commit=self.base, clean=True, check_plan="checks")
+        other = self.root / "other"
+        git(self.repo, "worktree", "add", "-q", "--detach", str(other))
+        git(
+            other,
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.org",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "other",
+        )
+        with self.assertRaises(ValueError):
+            pin(self.g, self.base, other, self.plan())
+        self.assertEqual(git(self.repo, "rev-parse", "HEAD"), self.base)
+
+    def test_cli_pin_and_plan_drift(self):
+        import io
+        from contextlib import redirect_stdout
+
+        from ayllu_core.cli.goal import main
+        from ayllu_core.coordination.goals import Goals, view
+
+        store = Goals("kafka-demo", "lab", root=self.root / "local")
+        with store.transaction(self.g):
+            pass
+        self.plan()
+        path = self.root / "plan.json"
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(
+                main(
+                    [
+                        "pin",
+                        "--thread",
+                        "lab",
+                        "--commit",
+                        self.base,
+                        "--candidate-repo",
+                        str(self.repo),
+                        "--operations-plan",
+                        str(path),
+                    ],
+                    root=self.root / "local",
+                ),
+                0,
+            )
+        with store.transaction() as g:
+            self.assertEqual(g["manifest"]["commit"], self.base)
+            self.assertNotIn("candidate_fault", g)
+            g["votes"]["codex"] = {"reason": "test"}
+        path.write_text("{}")
+        with store.transaction() as g:
+            self.assertFalse(g["votes"])
+            self.assertIn("Operator", view(g)["candidate_issue"])

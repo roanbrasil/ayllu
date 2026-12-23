@@ -19,11 +19,13 @@ from ayllu_core.coordination.pulse import bottlenecks, reassign_overdue
 
 def assess(g, previous, now, threshold=1800):
     snapshot = view(g)
+    from ayllu_core.coordination.stalls import progress
+
     key = digest(
         [
             g["id"],
             g["signature"],
-            g["items"],
+            progress(g),
             g["votes"],
             sorted(
                 k for k, v in g["recommendations"].items() if not v.get("generated")
@@ -207,6 +209,7 @@ def main():
     store = Goals(args.room, args.thread)
     if not store.path.exists():
         parser.error("Register a goal first")
+    plan = None
     if args.operations_plan:
         from concurrent.futures import ThreadPoolExecutor
 
@@ -225,6 +228,12 @@ def main():
         team = None
         while True:
             try:
+                from ayllu_core.coordination.candidate import inspect_run
+
+                with store.transaction() as mission:
+                    inspect_run(
+                        mission, args.candidate_repo, plan, verify_checkout=False
+                    )
                 if tick(
                     store,
                     args.notify and not args.qwen,

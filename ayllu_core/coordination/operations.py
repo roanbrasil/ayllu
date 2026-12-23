@@ -154,6 +154,18 @@ def run(store, team, repo, plan, select=choose):
     with store.transaction() as g:
         if not g["live"] or view(g)["status"] == "production_ready":
             return "waiting"
+        manifest = g.get("manifest", {})
+        run_id = manifest.get("run")
+        if run_id:
+            if (
+                g.get("candidate_fault")
+                or g["commit"] != base
+                or manifest["commit"] != base
+                or manifest["plan"] != key
+                or manifest["checkout"] != str(Path(repo).resolve())
+            ):
+                return "candidate_changed"
+            folder = folder / run_id
         epoch = g["round"]
         try:
             folder.mkdir(parents=True, mode=0o700)
@@ -161,6 +173,7 @@ def run(store, team, repo, plan, select=choose):
             return "already_attempted"
 
     report = {
+        "run": run_id,
         "base": base,
         "plan": key,
         "round": epoch,
@@ -303,6 +316,10 @@ def run(store, team, repo, plan, select=choose):
     with store.transaction() as g:
         if g["round"] != epoch or not g["live"] or report["status"] == "stale":
             return "stale"
+        if g.get("commit") and (
+            not run_id or base != g["commit"] or g.get("candidate_fault")
+        ):
+            return "quarantined"
     for reviewer in REVIEWERS:
         results = [
             f"{k}={v}"
@@ -312,7 +329,7 @@ def run(store, team, repo, plan, select=choose):
         if results:
             team.bus.send(
                 "chair",
-                f"[operations] {base[:12]} · {', '.join(results)}. Independently verify before acceptance. Plan {key[:12]}.",
+                f"[operations] {base[:12]} · {', '.join(results)}. Independently verify before acceptance. Plan {key[:12]}. Run {run_id}.",
                 "message",
                 store.thread,
                 reviewer,
