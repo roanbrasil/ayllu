@@ -70,7 +70,16 @@ class Bus:
             max_request_size=MAX_KIB * 1024 + 4096,
         )
 
-    def send(self, agent, text, kind="message", thread="general", target="all"):
+    def send(
+        self,
+        agent,
+        text,
+        kind="message",
+        thread="general",
+        target="all",
+        *,
+        compact=False,
+    ):
         if not isinstance(text, str) or not text.strip():
             raise ValueError("Expected nonempty text")
         event = {
@@ -82,7 +91,7 @@ class Bus:
             "target": target,
             "timestamp": time.time(),
         }
-        wire = encode_event(event, self.backend)
+        wire = encode_event(event, self.backend, compact=compact)
         if self.backend == "p2p":
             return dict(event, cursor=self.peer.publish(wire))
         if self.backend == "chaski":

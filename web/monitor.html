@@ -104,6 +104,8 @@ function inspect(){
  $('mode').textContent=offline?'Last known state':status.textContent;$('mode').style.color=offline?colors.unknown:colors[status.textContent]
  if(coord){
  field('Last poll',fmt(data.checked));field('Watcher',data.services.watch?'Running':'Stopped');field('Reviewer monitor',data.services.monitor?'Running':'Stopped')
+ for(const [pair,last] of Object.entries(data.channels||{})) field(pair,'#'+last.cursor+' · '+last.sender)
+ for(const [id,q] of Object.entries(data.questions||{}).slice(-5)) field('Question #'+id,'Waiting for '+q.waiting.join(', '))
  $('hint').textContent='The watcher checks presence every minute. A running watcher does not guarantee model availability.'
  }else{
  field('Last heartbeat',fmt(a.at));field('Expires',a.at?fmt(a.at+data.ttl):'—');field('Expected finish',a.due&&a.due<now?'Overdue · '+fmt(a.due):fmt(a.due));field('Waiting for',a.target?a.target.split(',').map(t=>names[t]).join(', '):'—');field('Pending request',a.pending?'#'+a.pending:'—')
