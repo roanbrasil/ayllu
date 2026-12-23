@@ -30,10 +30,10 @@ aside button{width:100%;margin-top:12px}#feedback{display:block;color:var(--gree
 @media(max-width:620px){nav{flex-wrap:wrap;gap:12px;padding-block:10px}nav a{font-size:13px}#sync{margin:0;width:100%}.stats{grid-template-columns:repeat(2,1fr)}.stats div{padding:10px 14px}.stats div+div{border:0}.stats b{font-size:18px}.node{width:30%;min-height:75px;padding:10px 2px}.node b{font-size:14px}.node span{font-size:10px}#hub{width:78px;height:78px}#hub b{font-size:14px}#scene{height:380px}.event{grid-template-columns:70px auto;gap:3px 12px;padding:11px 15px;font-size:13px}.title{margin:18px 0}.head{padding:12px}button{font-size:13px;padding:8px 10px}.legend{gap:8px}#mission{overflow-wrap:anywhere}}
 @keyframes travel{to{stroke-dashoffset:-24}}
 #dependencies path{animation:travel 1.6s linear infinite}
-#scene.paused path{animation:none}
+[hidden]{display:none!important}#scene.paused path{animation:none}
 @media(max-width:620px){.event strong{grid-column:1/-1}.event span:last-child{grid-column:1/-1}.event{gap:1px 10px}}
-</style></head><body>
-<header><nav><div class="brand"><img src="/logo" alt="">Ayllu</div><a href="/activity">Activity</a><a href="/monitor" aria-current="page">Live map</a><a href="/goals">Goals</a><small id="sync" role="status">Connecting…</small></nav></header>
+</style><link rel="stylesheet" href="/shell.css"><script src="/shell.js"></script></head><body class="monitor"><header id="top"><a class="brand" href="/activity"><img alt="" src="/logo">Ayllu</a><a id="back" href="/activity">Activity</a><a id="maplink" href="/monitor" aria-current="page">Live map</a><a id="goals" href="/goals">Goals</a><div id="tools"><small id="sync" role="status">Connecting…</small><button id="theme" title="Switch theme">☀ Light</button></div></header>
+
 <main>
 <div class="row title"><div><h1>Agent network</h1><div class="muted mono" id="mission"></div></div><div class="tools"><button id="refresh">Refresh</button><button id="start" class="primary" disabled>Start monitor</button></div></div>
 <div id="error" role="alert"></div>
@@ -44,7 +44,7 @@ aside button{width:100%;margin-top:12px}#feedback{display:block;color:var(--gree
 <div id="hub"><b>Kafka</b><small id="broker">Checking</small></div>
 </div><div class="row legend"><small><i class="dot" style="color:#60e5c2"></i>Active</small><small><i class="dot" style="color:#ffca74"></i>Waiting</small><small><i class="dot" style="color:#ff8999"></i>Needs attention</small><small id="playstate">Live events</small></div>
 </section>
-<aside class="panel"><small class="mono">SELECTED NODE</small><h2 id="name">Select an agent</h2><div id="mode"></div><dl id="details"></dl><p id="hint"></p><button class="primary" disabled id="request">Request reconnect</button><button id="copy" disabled>Copy resume prompt</button><small role="status" id="feedback"></small></aside></div>
+<aside class="panel"><small class="mono">SELECTED NODE</small><h2 id="name">Select an agent</h2><div id="contextTitle"></div><div id="mode"></div><dl id="details"></dl><p id="hint"></p><button class="primary" disabled id="request">Request reconnect</button><button id="copy" disabled>Copy resume prompt</button><small role="status" id="feedback"></small></aside></div>
 <section class="panel feed"><div class="row head"><h2>Recent signals</h2><small>Latest first · Message bodies hidden</small></div><div id="events"></div></section>
 </main><script>
 const $=id=>document.getElementById(id), names={local:'Qwen',codex:'Codex',gemini:'Gemini',claude:'Claude',chair:'Coordinator',all:'Room'}
@@ -56,7 +56,7 @@ function element(parent,tag,text){let el=document.createElement(tag);el.textCont
 function shape(tag,attrs){const el=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);$('wires').append(el);return el}
 for(const [id,[x,y]] of Object.entries(points)){
  const btn=element($('scene'),'button','');nodes[id]=btn;btn.className='node';btn.style.left=x+'%';btn.style.top=y+'%'
- element(btn,'b',names[id]);element(btn,'span','Checking')
+ element(btn,'b',names[id]);element(btn,'small','');element(btn,'span','Checking')
  btn.onclick=()=>{selected=id;inspect()}
 }
 function mapPoint(id){let [x,y]=points[id]||[50,50];return [x*$('scene').clientWidth/100,y*$('scene').clientHeight/100]}
@@ -98,11 +98,12 @@ function inspect(){
  dependencies()
  const role=selected,a=data.agents[role],coord=role==='local',now=Date.now()/1000
  for(const id in nodes)nodes[id].setAttribute('aria-pressed',String(id===role))
- $('name').textContent=names[role];$('details').replaceChildren()
+ $('contextTitle').textContent=nodes[role].querySelector('small').textContent;$('name').textContent=names[role];$('details').replaceChildren()
  function field(k,v){const r=element($('details'),'div','');element(r,'dt',k);element(r,'dd',v)}
  const status=nodes[role].querySelector('span')
- $('mode').textContent=offline?'Last known state':status.textContent;$('mode').style.color=offline?colors.unknown:colors[status.textContent]
+ $('mode').textContent=offline?'Last known state':status.textContent;$('mode').style.color=offline?colors.unknown:colors[nodes[role].dataset.mode]
  if(coord){
+ if(data.triage?.first){field('Last decision',data.triage.sender==='local'?'Qwen':'Fallback coordinator');field('Priority',names[data.triage.first]+' · '+data.triage.focus);field('Decided at',fmt(data.triage.at))}
  field('Last poll',fmt(data.checked));field('Watcher',data.services.watch?'Running':'Stopped');field('Reviewer monitor',data.services.monitor?'Running':'Stopped')
  if(data.plan){field('Next step',data.plan.next);field('Candidate',data.plan.candidate?.slice(0,12)||'Unknown');field('Operations',data.plan.tested?.slice(0,12)||'Unknown');for(const msg of data.plan.warnings)field('Check',msg)}
  for(const [pair,last] of Object.entries(data.channels||{})) field(pair,'#'+last.cursor+' · '+last.sender)
@@ -110,13 +111,13 @@ function inspect(){
  $('hint').textContent='The watcher checks presence every minute. A running watcher does not guarantee model availability.'
  }else{
  field('Last heartbeat',fmt(a.at));field('Expires',a.at?fmt(a.at+data.ttl):'—');field('Expected finish',a.due&&a.due<now?'Overdue · '+fmt(a.due):fmt(a.due));field('Waiting for',a.target?a.target.split(',').map(t=>names[t]).join(', '):'—');field('Pending request',a.pending?'#'+a.pending:'—')
- if(a.recovery) field("Recovery",a.recovery.replaceAll("_"," "))
+ if(a.recovery) field('Recovery',({mcp_connected_resume_worker:'MCP reachable. Resume the work session.',manual_intervention:'No response. Check client login.',signal_received:'Worker checked in',expired:'Previous signal expired'})[a.recovery]||a.recovery.replaceAll('_',' '))
  for(const [key,owner,action] of data.plan?.steps||[]) if(owner.split(' or ').includes(role))field(key,action)
  for(const h of a.responsibilities||[]) field(h.item, h.sender+' → '+h.reviewer+' · '+h.stage)
- $('hint').textContent=a.error?'Check reviewer login and permissions.':a.mode==='expired'?'Request a new signal. If the terminal is closed, reopen it and paste the resume prompt.':'A reconnect request sends a Kafka message. It cannot launch a closed terminal.'
+ $('hint').textContent=a.error?'Check reviewer login and permissions.':a.mode==='expired'?'The last signal expired. Check the MCP connection and resume the work session.':a.can_reconnect?'Checks the MCP connection after expiry. Resume your interactive session to continue work.':'Sends a Kafka request for a new signal.'
  }
  $('request').hidden=$('copy').hidden=coord
- $('request').disabled=offline||sending||!data.online||data.status==='production_ready'||(pending[role]?.until||0)>now
+ $('request').textContent=a?.can_reconnect?'Check MCP connection':'Request update';$('request').disabled=offline||sending||!data.online||data.status==='production_ready'||(pending[role]?.until||0)>now
  $('copy').disabled=coord
  $('feedback').textContent=coord?'':(a.at&&pending[role]?.at&&a.at>pending[role].at?'Fresh heartbeat received':pending[role]?.message||'')
  $('replay').disabled=paused||replaying||offline||!data.events.length
@@ -125,7 +126,7 @@ function inspect(){
 }
 function draw(d){
  data=d;offline=false
- $('mission').textContent=d.thread+' / '+d.room+' / '+d.commit.slice(0,12)
+ $('back').href='/activity?thread='+encodeURIComponent(d.thread);$('mission').textContent=(d.context?.title?d.context.title+' · ':'')+d.thread+' / '+d.room+' / '+d.commit.slice(0,12)
  $('sync').textContent='Updated '+new Date().toLocaleTimeString()+' · 5s refresh'
  $('error').textContent=!d.online?'Kafka unavailable · Showing last known messages':d.error?'Coordinator poll failed. Check watcher logs.':''
  $('broker').textContent=d.online?'Online':'Offline'
@@ -133,12 +134,14 @@ function draw(d){
  $('votes').textContent=d.approvals+' / 3';$('blocks').textContent=d.blockers;$('guard').textContent=d.services.guardian?'Running':'Stopped'
  for(const [id,el] of Object.entries(nodes)){
  const mode=id==='local'?(!d.services.watch?'offline':d.error||!d.checked||Date.now()/1000-d.checked>180?'unknown':'running'):d.agents[id].mode
- el.querySelector('span').textContent=mode;el.style.setProperty('--tone',colors[mode]||colors.unknown)
+ if(el.dataset.mode!==mode)el.dataset.mode=mode
+ el.querySelector('small').textContent=d.context?.roles?.[id]||(id==='local'?'Mission coordination':'Independent reviewer')
+ el.querySelector('span').textContent=mode==='running'?'monitoring':mode;el.style.setProperty('--tone',colors[mode]||colors.unknown)
  }
  const old=$('events').scrollTop;$('events').replaceChildren()
  for(const e of [...d.events].reverse()){
  const line=element($('events'),'div','');line.className='event'
- element(line,'span','#'+e.cursor);element(line,'time',fmt(e.at));element(line,'strong',names[e.sender]+' → '+names[e.target]);element(line,'span',e.action)
+ element(line,'span','#'+e.cursor);element(line,'time',fmt(e.at));element(line,'strong',names[e.sender]+' → '+names[e.target]);const note=element(line,'span',e.action);element(note,'small',e.description||'')
  }
  if(!d.events.length)element($('events'),'p','No recent signals')
  $('events').scrollTop=old

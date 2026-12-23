@@ -22,14 +22,23 @@ input,select{font:inherit;width:100%;margin:5px 0 14px;padding:9px;border:1px so
 .flow>div{position:relative;padding:9px 0;border-bottom:1px solid #edf0f6}
 .flow b{font-size:14px}.flow time{float:right;color:#566787;font-size:12px}
 .flow span{display:inline-block;font-size:12px;background:#eeecff;color:#4a389d;padding:2px 8px;border-radius:12px;margin-left:8px}
-</style>
-<nav><a id="back" href="/activity"><img src="/logo" alt="">Ayllu / Mission Control</a><a href="/monitor">Live map</a><small id="sync" role="status">Connecting…</small></nav>
-<h1>Release review</h1><small id="project"></small>
+</style><link rel="stylesheet" href="/shell.css"><script src="/shell.js"></script>
+<body class="goals"><header id="top"><a class="brand" href="/activity"><img alt="" src="/logo">Ayllu</a><a id="back" href="/activity">Activity</a><a id="maplink" href="/monitor">Live map</a><a id="goals" href="/goals" aria-current="page">Goals</a><div id="tools"><small id="sync" role="status">Connecting…</small><button id="theme" title="Switch theme">☀ Light</button></div></header><main>
+<h1>Goals & checks</h1><small id="project"></small>
+<div class="actions"><button id="newGoal">+ New shared goal</button><button id="newChecks" class="secondary">Configure operational checks</button><button id="featureOpen" class="secondary">+ Roadmap feature</button></div>
+<p id="created" role="status"></p>
 <form id="form" hidden><section>
+<h2>Set a shared goal</h2><p>One goal per conversation. Your current mission stays open.</p>
+<label>Conversation ID<input id="goalThread" required maxlength="64" pattern="[a-z][a-z0-9_\-]{0,63}" placeholder="release-review-2"></label>
 <label>Shared goal<textarea id="prompt" required maxlength="2000" rows="3" placeholder="What outcome must all three reviewers agree on?"></textarea></label>
 <label>Acceptance criteria · one per line<textarea id="criteria" rows="7" required placeholder="State a measurable check for each requirement."></textarea></label>
 <p id="notice"></p><small>Keep private findings in your private reporting channel. Each thread has one fixed goal.</small>
-<br><button>Create goal</button><p id="error" role="alert"></p></section></form>
+<br><button>Create goal</button> <button type="button" id="closeGoal" class="secondary">Cancel</button><p id="error" role="alert"></p></section></form>
+<section id="setup" hidden><h2>Configure operational checks</h2>
+<p>Choose checks from the operator’s trusted catalog. Saving creates a plan file. The Guardian runs it when started with that plan.</p>
+<form id="checkForm"><div id="catalog"></div><button id="saveChecks">Save plan</button> <button type="button" class="secondary" id="closeChecks">Close</button>
+<p id="checkNotice" role="status"></p></form></section>
+<div id="tabs" class="actions" hidden></div>
 <section id="composer" hidden><details id="editor"><summary>+ Add a roadmap feature</summary>
 <form id="feature">
 <label>Outcome<textarea required name="text" rows="2" maxlength="400" placeholder="What should the next change achieve?"></textarea></label>
@@ -38,15 +47,40 @@ input,select{font:inherit;width:100%;margin:5px 0 14px;padding:9px;border:1px so
 <small>Changing scope clears previous votes. Keep sensitive details private.</small>
 <p><button>Save feature</button> <button type="reset" class="secondary">Cancel</button></p>
 <p role="alert" id="featureError"></p></form></details><small role="status" id="saved"></small></section>
-<main id="review"></main>
+<div id="review"></div></main>
 <script>
 const $=id=>document.getElementById(id)
 function add(root,tag,text='',cls=''){const e=document.createElement(tag);e.className=cls;e.textContent=text;root.append(e);return e}
-function block(name){const el=add($('review'),'section');add(el,'h2',name);return el}
+let active='Overview',context={},current='',creating=false
+const group={'Operational checks':'Checks','Validation':'Checks','Coordinator interventions':'Team','Coordination activity':'Team','Acceptance criteria & open work':'Requirements','Decisions & questions':'History'}
+function switchTab(key){
+ active=key
+ for(const node of $('review').children)node.hidden=node.dataset.group!==active
+ for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.textContent===active)
+}
+for(const key of ['Overview','Requirements','Checks','Team','Roadmap','History']){
+ const b=add($('tabs'),'button',key,'secondary');b.onclick=()=>switchTab(key)
+}
+function block(name){const el=add($('review'),'section');el.dataset.group=name.startsWith('Roadmap')?'Roadmap':group[name]||'Overview';add(el,'h2',name);return el}
 let last='',waiting=false
 function draw(g){
  const root=$('review'),offset=root.querySelector('.flow')?.scrollTop||0;root.replaceChildren()
  const goal=block('Shared goal')
+ const open=Object.entries(g.items).filter(([,item])=>!item.resolution)
+ const reviews=g.reviewers.filter(r=>g.recommendations[r]&&!g.recommendations[r].generated)
+ const next=block('What needs attention')
+ const message=g.blockers.length?'Resolve the remaining requirements and review submitted work.':reviews.length<3?'Collect independent recommendations from all three reviewers.':g.status==='production_ready'?'All three reviewers approved this round.':'Collect release votes for this review round.'
+ add(next,'p',message)
+ const stages=add(next,'div','','grid')
+ for(const [label,n,tab] of [['Open blockers',g.blockers.length,'Requirements'],['Independent reviews',reviews.length+' / 3','Team'],['Release approvals',Object.keys(g.votes).length+' / 3','Team']]){
+ const b=add(stages,'button','','secondary step');add(b,'strong',n);add(b,'small',label);b.onclick=()=>switchTab(tab)
+ }
+ for(const [key,item] of open.filter(([key])=>key.startsWith('idea-'))){
+ const line=add(next,'div','','line')
+ add(line,'b',(item.work?.agent||item.owner)+' · '+(item.work?.status||'assigned'))
+ add(line,'p',item.text)
+ }
+ if(!g.operations)add(block('Operational checks'),'p','No candidate checks reported. Select Configure operational checks above to prepare a plan.')
  if(g.coordination_error)add(goal,'small','Coordinator poll failed · '+g.coordination_error.type+' · Check Kafka and the watcher','warn')
  if(g.coordination&&Date.now()/1000-g.coordination.checked>600)add(goal,'small','Stale coordinator data · Check watch-mission before relying on these estimates','warn')
  add(goal,'p',g.prompt)
@@ -60,12 +94,12 @@ function draw(g){
  }
  if(g.operations){
  const op=g.operations,box=block('Operational checks')
- const stale=op.round!==g.round||op.base!==g.intervention?.candidate?.commit
+ const stale=op.round!==g.round||op.base!==g.commit
  add(box,'strong',op.base.slice(0,12)+' · '+(stale?'Previous snapshot':op.status)+(op.active?' · '+op.active:''),stale?'warn':'')
- add(box,'small','Isolated checkout · Independent review required')
+ add(box,'small',stale?'These results belong to a different commit or review round. Rerun before approval.':'Isolated checkout · Independent review required')
  for(const [name,status] of Object.entries(op.checks)){
  const row=add(box,'div','','row line')
- add(row,'span',name)
+ add(row,'span',checkLabel(name))
  add(row,'b',status,status==='passed'?'pass':'warn')
  }
  }
@@ -78,11 +112,14 @@ function draw(g){
  add(panel,'p',action.next)
  }
  }
- const grid=add(root,'div','','grid')
+ const grid=add(root,'div','','grid');grid.dataset.group='Team'
+ const lead=block('Coordination activity')
+ add(lead,'p','Qwen · '+(context.roles?.local||'Mission coordination')+' · Tracks missing replies and overdue work. Only reviewers vote.')
  for(const a of g.reviewers){
  const card=add(grid,'article'),head=add(card,'div','','row')
  add(head,'strong',a==='gemini'?'Gemini / AgY':a==='claude'?'Claude':'Codex')
  add(head,'b',g.votes[a]?'Approved':g.errors[a]?'Unavailable':g.recommendations[a]?.generated?'Automated suggestion':g.recommendations[a]?'Reviewed':'Waiting',g.votes[a]?'pass':g.errors[a]?'warn':'')
+ add(card,'p',context.roles?.[a]||'Independent reviewer')
  const pulse=g.coordination?.peers?.[a],sent=g.coordination?.sent?.[a]
  if(g.coordination){
  const alert=g.coordination.presence_alerts?.[a]
@@ -107,7 +144,7 @@ function draw(g){
  }
  if(g.coordination){
  const c=g.coordination, now=Date.now()/1000
- const box=block('Coordination activity')
+ const box=lead
  const events=new Map((c.timeline||[]).map(e=>[e.cursor,e]))
  const requests=new Map()
  for(const [target,h] of Object.entries(c.handoffs||{})){
@@ -128,11 +165,12 @@ function draw(g){
  feed.scrollTop=offset
  if(!events.size)add(feed,'small','Waiting for the first coordination event.')
  }
- const checks=block('Validation')
+ const checks=block('Continuous validation');checks.dataset.group='Checks';add(checks,'small','Runs on the monitored checkout. These checks are separate from the isolated candidate plan.')
  if(!Object.keys(g.checks).length)add(checks,'p','Start ayllu loop for this room, thread and checkout.')
- for(const [k,v] of Object.entries(g.checks)){const line=add(checks,'div','','row line');add(line,'span',k);add(line,'b',v,v==='passed'?'pass':'warn')}
+ for(const [k,v] of Object.entries(g.checks)){const line=add(checks,'div','','row line');add(line,'span',checkLabel(k));add(line,'b',v,v==='passed'?'pass':'warn')}
  if(g.summary){add(checks,'strong','Local operations · unverified');add(checks,'p',g.summary)}
  const ideas=Object.entries(g.items).filter(([k])=>k.startsWith('idea-'))
+ if(!ideas.length)add(block('Roadmap'),'p','No features registered yet. Add one above.')
  if(ideas.length){
  const queue=block('Roadmap · '+ideas.filter(([,i])=>!i.resolution).length+' open')
  if(g.queue_health){
@@ -169,7 +207,7 @@ function draw(g){
  if(job.review)add(line,'small','Review by '+job.reviewer+' · '+job.review)
  }
  }
- const items=block('Acceptance criteria & open work')
+ const items=block('Acceptance criteria & open work');add(items,'small','Resolve these requirements and the open roadmap items before requesting approval.')
  for(const [key,item] of Object.entries(g.items)){
  if(key.startsWith('idea-'))continue
  const line=add(items,'div','','line')
@@ -182,6 +220,38 @@ function draw(g){
  const line=add(log,'div','','line')
  add(line,'strong',e.agent+' · '+e.action);add(line,'p',e.text);add(line,'small',e.reason+' · '+new Date(e.time*1000).toLocaleString())
  }
+ switchTab(active)
+}
+const checkLabel=name=>({'whitespace':'Whitespace in candidate changes','inbox-format':'Inbox code formatting','task-lifecycle':'Task delivery and completion','a2a':'Agent-to-agent communication','mcp':'MCP tools and messages','append':'Writing batches to the log','recovery':'Recovery after an abrupt shutdown','diff':'Whitespace in tracked changes'})[name]||name.replaceAll('-',' ')
+$('newGoal').onclick=()=>{creating=true;$('form').hidden=false;$('goalThread').value='';$('goalThread').focus()}
+$('closeGoal').onclick=()=>{creating=false;$('form').hidden=true}
+$('featureOpen').onclick=()=>{$('editor').open=true;$('feature').elements.text.focus()}
+$('closeChecks').onclick=()=>$('setup').hidden=true
+$('newChecks').onclick=async()=>{
+ $('setup').hidden=false;$('catalog').replaceChildren();$('checkNotice').textContent='Loading…';$('saveChecks').disabled=true
+ try{
+ const r=await fetch('/goal/catalog');if(!r.ok)throw Error()
+ const c=await r.json();$('checkForm').dataset.catalog=c.catalog||''
+ if(!c.base){$('checkNotice').textContent='Start the web server with --candidate-repo and --operations-plan to load approved checks.';return}
+ $('checkNotice').textContent='';add($('catalog'),'strong','Candidate · '+c.base.slice(0,12))
+ for(const [key,who] of Object.entries(c.jobs)){
+ const line=add($('catalog'),'label','','pick'),input=add(line,'input')
+ input.type='checkbox';input.value=key;input.checked=true
+ add(line,'span',checkLabel(key));add(line,'small',who)
+ }
+ $('saveChecks').disabled=false
+ }catch{$('checkNotice').textContent='Unable to load the local check catalog.'}
+}
+$('checkForm').onsubmit=async e=>{
+ e.preventDefault()
+ const checks=[...$('catalog').querySelectorAll(':checked')].map(x=>x.value)
+ if(!checks.length){$('checkNotice').textContent='Select at least one check.';return}
+ try{
+ const res=await fetch('/goal/catalog',{method:'POST',headers:{'Content-Type':'application/json','X-Ayllu':'context'},body:JSON.stringify({catalog:e.target.dataset.catalog,checks})})
+ if(!res.ok)throw Error()
+ const d=await res.json()
+ $('checkNotice').textContent='Saved '+d.count+' checks. Use these options on the next Guardian start.\n--watch-qwen --candidate-repo '+JSON.stringify(d.candidate)+' --operations-plan '+JSON.stringify(d.path)
+ }catch{$('checkNotice').textContent='Could not save. Reload the catalog and try again.'}
 }
 async function load(){
  if(waiting)return;waiting=true
@@ -189,9 +259,11 @@ async function load(){
  const res=await fetch('/goal',{cache:'no-store',signal:AbortSignal.timeout(12000)})
  if(!res.ok)throw Error()
  const d=await res.json()
- $('project').textContent=d.project+' · '+d.room+' / '+d.thread
+ $('project').textContent=(d.context?.title||d.thread)+' · '+d.room+' / '+d.thread;$('project').title=d.project
  $('back').href='/activity?thread='+encodeURIComponent(d.thread)
- $('form').hidden=!!d.goal
+ current=d.thread;context=d.context||{}
+ if(!creating){$('form').hidden=!!d.goal;if(!$('goalThread').value)$('goalThread').value=current}
+ $('featureOpen').hidden=$('tabs').hidden=!d.goal
  $('composer').hidden=!d.goal
  $('notice').textContent=d.auto?'External review enabled. The goal, criteria and check status may be sent to configured providers.':'External review disabled. Reviewers can contribute via MCP.'
  if(d.goal&&(d.goal.coordination||JSON.stringify(d.goal)!==last||Object.values(d.goal.items).some(i=>i.work?.status==="working"))){draw(d.goal);last=JSON.stringify(d.goal)}
@@ -201,8 +273,11 @@ async function load(){
 $('form').onsubmit=async e=>{
  e.preventDefault()
  try{
- const res=await fetch('/goal',{method:'POST',headers:{'Content-Type':'application/json','X-Ayllu':'goal'},body:JSON.stringify({prompt:$('prompt').value,criteria:$('criteria').value.split('\n').map(s=>s.trim()).filter(Boolean)})})
+ const res=await fetch('/goal',{method:'POST',headers:{'Content-Type':'application/json','X-Ayllu':'goal'},body:JSON.stringify({thread:$('goalThread').value,prompt:$('prompt').value,criteria:$('criteria').value.split('\n').map(s=>s.trim()).filter(Boolean)})})
  if(!res.ok)throw Error((await res.json()).detail)
+ const result=await res.json()
+ creating=false;$('form').hidden=true
+ $('created').textContent=result.thread===current?'Goal created.':'Goal saved in '+result.thread+'. This page still monitors '+current+'. Open the new mission with --thread '+result.thread+' in your web and Guardian commands.'
  await load()
  }catch(err){$('error').textContent=err.message}
 }

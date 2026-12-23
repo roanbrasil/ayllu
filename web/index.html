@@ -83,26 +83,28 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px;bor
 footer{text-align:center;padding:22px}a{color:var(--accent)}
 @media(max-width:1080px){aside{display:none}main{margin:0}#thread{display:block;width:100%;margin-bottom:14px}}
 @media(max-width:800px){.grid{grid-template-columns:1fr}.metric .icon{display:none}.cards,.grid{gap:9px}.metric{padding:12px}.metric strong{font-size:23px}.metric label{font-size:12px}.metric small{display:none}section{padding:15px}.item{gap:9px}.item .avatar{width:30px;height:30px}.wrap{padding-top:15px}#updated,header svg:first-child:not(button svg){display:none}h1{font-size:24px}.flex{gap:6px}.identity time{font-size:11px}.title{gap:8px}header button{padding:7px}.cards{grid-template-columns:1fr 1fr 1fr}.metric{overflow-wrap:anywhere}}
-</style>
-<body>
+</style><link rel="stylesheet" href="/shell.css"><script src="/shell.js"></script>
+<body class="activity"><header id="top"><a class="brand" href="/activity"><img alt="" src="/logo">Ayllu</a><a id="back" href="/activity" aria-current="page">Activity</a><a id="maplink" href="/monitor">Live map</a><a id="goals" href="/goals">Goals</a><div id="tools"><span id="status" role="status">Connecting</span><small id="updated"></small><button id="pause" aria-label="Pause updates" title="Pause updates"><i data-icon="pause"></i></button><button id="theme" title="Switch theme">☀ Light</button></div></header>
 <aside>
-<div class="brand"><img alt="" src="/logo"> Ayllu</div>
+
 <small>WORKSPACE</small>
 <button id="all"><i data-icon="grid"></i>All activity</button>
-<small>THREADS</small>
+<small>CONVERSATIONS</small>
 <input type="search" id="find" placeholder="Find a thread" aria-label="Find a thread">
 <div id="threads"></div>
 <div id="workspace"><strong id="room"></strong><div id="engine"></div></div>
 </aside>
 <main>
-<header><strong class="flex"><i data-icon="pulse"></i>Mission Control</strong>
-<div class="flex"><a hidden id="maplink" href="/monitor">Live map</a><a hidden id="goals" href="/goals">Goals</a><span id="status" role="status">Connecting</span><small id="updated"></small>
-<button id="pause" aria-label="Pause updates" title="Pause updates"><i data-icon="pause"></i></button>
-<button id="theme" aria-label="Toggle color theme" title="Toggle color theme"><i data-icon="moon"></i></button></div></header>
+
 <div class="wrap">
 <select id="thread" aria-label="Thread"><option value="">All threads</option></select>
 <div class="row title"><div><h1 id="heading">All activity</h1><div id="subtitle" class="muted"></div></div>
-<button id="share" class="flex"><i data-icon="link"></i>Copy link</button></div>
+<button hidden id="editContext">Edit description & roles</button><button id="share" class="flex"><i data-icon="link"></i>Copy link</button></div>
+<dialog id="profile"><form id="profileForm"><h2>Conversation details</h2><small id="profileId"></small>
+<label>Display name<input name="title" required maxlength="60"></label>
+<label>Purpose<textarea name="description" required rows="3" maxlength="220"></textarea></label>
+<small>Role labels describe responsibilities. They do not grant permissions.</small>
+<div id="roleFields"></div><div class="row"><button type="button" id="cancelProfile">Cancel</button><button>Save changes</button></div><p id="profileError" role="alert"></p></form></dialog>
 <div id="warning" role="status"></div>
 <div class="cards">
 <div class="metric"><div class="icon"><i data-icon="chat"></i></div><label>Events</label><strong id="n">—</strong><small id="latest"></small></div>
@@ -131,7 +133,7 @@ footer{text-align:center;padding:22px}a{color:var(--accent)}
 #tokens{margin:12px 0}
 #tokens div{margin:6px 0}
 .item:target{background:var(--tint)}
-</style>
+</style><link rel="stylesheet" href="/shell.css"><script src="/shell.js"></script>
 <script>
 const el=id=>document.getElementById(id)
 const paths={grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',pulse:'M2 12h5l3-9 4 18 3-9h5',pause:'M8 5v14M16 5v14',play:'M6 4l13 8-13 8z',moon:'M20 14a9 9 0 0 1-10-11 9 9 0 1 0 10 11z',link:'M10 14l4-4M8 10l-3 3a4 4 0 0 0 6 6l3-3M10 8l3-3a4 4 0 0 1 6 6l-3 3',chat:'M4 4h16v13H9l-5 4zM8 9h8M8 13h5',team:'M2 20v-2q0-5 6-5t6 5v2M8 4a3 3 0 1 1 0 6 3 3 0 1 1 0-6M15 4q6 3 0 6m2 4q5 1 5 6',token:'M12 2l10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5'}
@@ -142,7 +144,7 @@ document.querySelectorAll('[data-icon]').forEach(i=>icon(i,i.dataset.icon))
 function add(root,tag,text='',cls=''){
  const node=document.createElement(tag);node.className=cls;node.textContent=text;root.append(node);return node
 }
-const names=new Map([['local','Local AI'],['codex','Codex'],['gemini','Gemini'],['claude','Claude'],['all','Everyone'],['chair','Coordinator']])
+const names=new Map([['local','Qwen'],['codex','Codex'],['gemini','Gemini'],['claude','Claude'],['all','Everyone'],['chair','Coordinator']])
 const nameOf=a=>names.get(a)||a
 const clock=e=>new Date(e.timestamp*1000).toLocaleTimeString([],{hour12:false})
 function avatar(root,a){
@@ -165,18 +167,68 @@ function choose(value){
 }
 el('thread').onchange=e=>choose(e.target.value)
 el('all').onclick=()=>choose('')
+function info(id){
+ const known=snapshot.contexts?.[id]
+ if(known?.title)return known
+ const row=snapshot.events.find(e=>e.thread===id&&e.kind==='discussion_requested')
+ const title=id.replace(/-([0-9]{10,}|[a-f0-9]{8,})$/,'').replaceAll('-',' ').replace(/^./,c=>c.toUpperCase())
+ return {title,description:row?row.text.slice(0,150):id.startsWith('job-')?'Automated task and validation results.':'Purpose not recorded. Select this conversation to add a description.'}
+}
+const fields=el('profileForm').elements
+for(const id of ['local','codex','claude','gemini']){
+ const label=add(el('roleFields'),'label',nameOf(id)),input=add(label,'input')
+ input.name=id;input.maxLength=40;input.placeholder=id==='local'?'Mission coordination':'Independent reviewer'
+}
+el('editContext').onclick=()=>{
+ const c=info(chosen)
+ el('profileId').textContent=chosen;el('profileError').textContent=''
+ fields.title.value=c.title;fields.description.value=snapshot.contexts?.[chosen]?.description||''
+ for(const id of ['local','codex','claude','gemini'])fields[id].value=c.roles?.[id]||''
+ el('profile').showModal()
+}
+el('cancelProfile').onclick=()=>el('profile').close()
+el('profileForm').onsubmit=async e=>{
+ e.preventDefault()
+ const {title,description,...values}=Object.fromEntries(new FormData(e.target))
+ const roles=Object.fromEntries(Object.entries(values).filter(([,v])=>v.trim()))
+ try{
+ const r=await fetch('/context',{method:'POST',headers:{'Content-Type':'application/json','X-Ayllu':'context'},body:JSON.stringify({thread:chosen,title,description,roles})})
+ if(!r.ok)throw Error('Check the name, description and role lengths.')
+ snapshot.contexts[chosen]={title,description,roles};render(snapshot);el('profile').close()
+ }catch(err){el('profileError').textContent=err.message}
+}
+function headline(e){
+ const t=e.text||'',part=t.split(/\s+/)
+ if(e.kind==='goal_update'){
+ try{
+ const x=JSON.parse(t), action=({recommend:'recommended a next step',approve:'approved this round',submit:'submitted work for review',acknowledge:'confirmed receipt',resolve:'resolved an item',snapshot:'started a new review snapshot',claim:'claimed a task',accept:'accepted submitted work',route:'selected a model',created:'registered a goal'})[x.action]
+ return (action?nameOf(x.author)+' '+action:'Mission update · '+String(x.action||'status').replaceAll('_',' '))+(x.item?' · '+x.item:'')
+ }catch{return 'Mission updated'}
+ }
+ if(part[0]==='[heartbeat]'){
+ const eta=t.match(/eta=(\d+)m/)
+ return ({working:'Working'+(eta?' · '+eta[1]+' minutes estimated':''),waiting:'Waiting for '+(nameOf(part[2])||'a response'),blocked:'Needs help',idle:'Available'})[part[1]]||'Checked in'
+ }
+ if(t.startsWith('[roadmap '))return 'Updated the work queue'
+ if(t.startsWith('[presence]'))return t.includes('expired')?'Missed check-in · follow-up sent':'Check-in reminder'
+ if(t.startsWith('[intervention]'))return t.includes('Candidate checkout')?'Release copy changed or unavailable. Check the selected commit.':t.includes('heartbeat expired')?'A reviewer missed a check-in.':'Coordinator requested attention'
+ if(t.startsWith('[coordination]'))return 'Follow-up requested'
+ if(t.startsWith('[reconnect]'))return 'Connection check requested'
+ if(t.startsWith('[operations]'))return 'Validation results ready for review'
+ return ''
+}
 function navigation(){
  const list=el('threads'),menu=el('thread')
  list.replaceChildren();menu.replaceChildren(new Option('All threads',''))
  const events=snapshot.events
  const ids=new Set([...events,...snapshot.usage].map(e=>e.thread).filter(Boolean))
- if(chosen)ids.add(chosen)
+ if(snapshot.active_thread)ids.add(snapshot.active_thread);if(chosen)ids.add(chosen)
  for(const id of [...ids].sort((a,b)=>events.findLastIndex(e=>e.thread===b)-events.findLastIndex(e=>e.thread===a))){
-  menu.add(new Option(id,id))
-  if(!id.toLowerCase().includes(el('find').value.toLowerCase()))continue
+  const c=info(id);menu.add(new Option(c.title+" · "+id,id))
+  if(![id,c.title,c.description].join(' ').toLowerCase().includes(el('find').value.toLowerCase()))continue
   const b=add(list,'button');b.title=id;b.onclick=()=>choose(id)
   b.setAttribute('aria-pressed',id===chosen)
-  add(b,'span',id);add(b,'b',events.filter(e=>e.thread===id).length)
+  add(add(b,'span',c.title),'em',c.description);add(b,'b',events.filter(e=>e.thread===id).length)
  }
  menu.value=chosen;el('all').setAttribute('aria-pressed',!chosen)
 }
@@ -245,8 +297,11 @@ function render(snapshot){
  select.replaceChildren(new Option('All agents',''))
  for(const a of agents)select.add(new Option(nameOf(a),a))
  select.value=agents.has(was)?was:''
- el('heading').textContent=selected?'# '+selected:'All activity'
- el('subtitle').textContent=data.room+'  /  '+data.engine+'  ·  Auto-refresh every 4s'
+ const ctx=selected?info(selected):null
+ el('editContext').hidden=!selected
+ el('heading').textContent=ctx?.title||'All activity'
+ el('subtitle').textContent=ctx?ctx.description+' · #'+selected:'Recent conversations, decisions and check-ins · Updated every 4 seconds'
+ if(events.length)add(el('subtitle'),'small','Last update · '+nameOf(events.at(-1).agent)+' · '+clock(events.at(-1))+' · '+(headline(events.at(-1))||'New message')).style.display='block'
  el('room').textContent=data.room;el('engine').textContent=data.backend+' / '+data.engine
  el('n').textContent=events.length
  el('latest').textContent=events.length?'Latest at '+clock(events.at(-1)):'No messages yet'
@@ -264,7 +319,7 @@ function render(snapshot){
   const card=add(el('stats'),'div','','person flex')
   avatar(card,a)
   const info=add(card,'div','','content')
-  add(info,'strong',nameOf(a))
+  add(info,'strong',nameOf(a));if(ctx?.roles?.[a])add(info,'small',ctx.roles[a])
   add(info,'small',posts.length?posts.length+' events · '+clock(posts.at(-1)):'No recent events')
   if(rows.length){
     const entry=add(el('tokens'),'div','','row')
@@ -278,7 +333,7 @@ function render(snapshot){
  for(const e of events){
    const key=JSON.stringify([e.agent,e.target,e.thread,e.text])
    if(/failed|error|usage_missing|timeout|rejected/.test(e.kind))issues.set(e,'Check required')
-   else if(e.kind==='message'&&seen.has(key))issues.set(e,'Repeated message')
+   else if(e.kind==='message'&&!e.text.startsWith('[')&&seen.has(key))issues.set(e,'Repeated message')
    if(e.kind==='message')seen.add(key)
  }
  el('warning').textContent=issues.size?issues.size+' flagged event(s) · Check repeated messages or failed turns. Usage may be partial.':''
@@ -294,30 +349,32 @@ function render(snapshot){
   if(index)add(route,'span','→','arrow')
   const b=add(route,'button','','flex');avatar(b,e.agent)
   const info=add(b,'div');add(info,'strong',nameOf(e.agent)+' → '+(e.target==='all'?'All':nameOf(e.target)))
-  add(info,'small',clock(e)+' · '+e.kind.replaceAll('_',' '))
+  add(info,'small',clock(e)+' · '+(headline(e)||e.kind.replaceAll('_',' ')))
   b.title=e.agent+' → '+e.target
   b.onclick=()=>{const item=el('event-'+e.cursor);item.scrollIntoView({block:'center'});item.focus()}
  }
- route.scrollLeft=route.scrollWidth;const feed=el('feed')
+ route.scrollLeft=0;const feed=el('feed')
  const opened=new Set([...feed.querySelectorAll('details[open]')].map(d=>d.closest('article').id))
  feed.replaceChildren()
- if(!rows.length)add(feed,'p',events.length?'No matching events. Try another filter.':'Waiting for messages in this thread.','muted')
+ if(!rows.length)add(feed,'p',events.length?'No matching events. Try another filter.':usage.length?'Usage was recorded earlier. This conversation has no messages in the latest activity window.':'Waiting for the first message.','muted')
  for(const e of descending?rows.reverse():rows){
   const article=add(feed,'article','','item')
   article.id='event-'+e.cursor;article.tabIndex=-1
   avatar(article,e.agent)
   const body=add(article,'div','','content'),head=add(body,'div','','identity')
   add(head,'strong',nameOf(e.agent));add(head,'small','→ '+nameOf(e.target))
-  if(e.agent==='local'&&e.kind==='message')add(head,'span','Unverified','tag')
+  if(e.agent==='local'&&e.kind==='message'&&!/^\[(presence|coordination|operations)\]/.test(e.text))add(head,'span','Unverified','tag')
   if(e.kind!=='message')add(head,'span',e.kind.replaceAll('_',' '),'tag')
   if(issues.has(e))add(head,'span',issues.get(e),'alert')
   const time=add(head,'time',clock(e));time.title=new Date(e.timestamp*1000).toLocaleString()
-  if(!selected){const link=add(body,'button','# '+e.thread,'tag');link.onclick=()=>choose(e.thread)}
+  if(!selected){const link=add(body,'button',info(e.thread).title,'tag');link.onclick=()=>choose(e.thread)}
   let text=e.text
   if(text.startsWith('{'))try{text=JSON.stringify(JSON.parse(text),null,2)}catch{}
-  const long=text.length>480
+  const summary=headline(e)
+  if(summary)add(body,'p',summary)
+  const long=summary||text.length>480
   const box=long?add(body,'details'):body
-  if(long){add(box,'summary',text.slice(0,140)+'… Read more');box.open=opened.has(article.id)}
+  if(long){add(box,'summary',summary?'Event details':text.slice(0,140)+'… Read more');box.open=opened.has(article.id)}
   add(box,'p',text)
  }
 }
@@ -328,8 +385,6 @@ el('share').onclick=async()=>{
  try{await navigator.clipboard.writeText(location.href);el('share').textContent='Copied'}catch{prompt('Copy thread link',location.href)}
  setTimeout(()=>el('share').innerHTML=old,1600)
 }
-document.body.classList.toggle('dark',localStorage.theme==='dark')
-el('theme').onclick=()=>localStorage.theme=document.body.classList.toggle('dark')?'dark':'light'
 function statusText(text,stale){
  el('status').textContent=text;el('status').classList.toggle('stale',stale)
 }
