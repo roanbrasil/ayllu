@@ -8,11 +8,11 @@ import time
 import uuid
 from pathlib import Path
 
-from ayllu_core.coordination.cluster import Cluster, connect, init, validate
 from ayllu_core.collaboration.council import LOCAL, ask
+from ayllu_core.coordination.cluster import Cluster, connect, init, validate
 from ayllu_core.coordination.distributed import serve_agent, serve_coordinator
-from ayllu_core.runtime.team import MODEL, Team
 from ayllu_core.evaluation.trial import trial
+from ayllu_core.runtime.team import MODEL, Team
 
 
 def batch_plan(cluster, kind, goal, acceptance, items, final=None):

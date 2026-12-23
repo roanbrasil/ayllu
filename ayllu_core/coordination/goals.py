@@ -168,7 +168,7 @@ def view(g):
     gaps = blockers(g)
     ready = not gaps and reviewed(g) and all(a in g["votes"] for a in REVIEWERS)
     return {
-        **{k: v for k, v in g.items() if k not in ("pending", "attempts")},
+        **{k: v for k, v in g.items() if k not in ("pending", "attempts", "executions")},
         "blockers": gaps,
         "status": "production_ready" if ready else "blocked" if gaps else "review",
         "reviewers": list(REVIEWERS),

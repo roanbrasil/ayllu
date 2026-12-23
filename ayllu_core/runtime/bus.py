@@ -26,6 +26,7 @@ class Bus:
             self.http = httpx.Client(
                 base_url=os.getenv("CHASKI_URL", "http://127.0.0.1:18087"),
                 trust_env=False,
+                timeout=httpx.Timeout(30, connect=5),
             )
             self.path = "/v1/namespaces/default/streams/" + self.topic + "/events"
             if self.http.get(self.path + "?limit=1").status_code == 404:

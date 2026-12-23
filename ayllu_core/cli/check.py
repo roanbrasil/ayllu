@@ -58,13 +58,15 @@ async def check(broker):
                 if result.isError:
                     raise RuntimeError("Could not publish the test message")
             else:
-                if broker == "p2p":
+                if broker in ("p2p", "chaski"):
                     for _ in range(25):
                         page = await session.call_tool("inbox", {"after": 0})
                         if (page.structuredContent or {}).get("result"):
                             break
                         await asyncio.sleep(0.2)
-                result = await session.call_tool("inbox", {"after": 0})
+                    result = page
+                else:
+                    result = await session.call_tool("inbox", {"after": 0})
                 rows = (result.structuredContent or {}).get("result", [])
                 if result.isError or not any(
                     row.get("agent") == "codex"

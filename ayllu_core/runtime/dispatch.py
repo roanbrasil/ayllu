@@ -6,7 +6,7 @@ import os
 import sqlite3
 from contextlib import closing
 
-from ayllu_core.runtime.team import Team, STATE, POLICY
+from ayllu_core.runtime.team import POLICY, STATE, Team
 from ayllu_core.runtime.workers import run
 
 
@@ -22,8 +22,8 @@ def prepare(event):
         raise ValueError("Advanced tier disabled")
     if tier not in POLICY[agent] or item["model"] != POLICY[agent][tier]:
         raise ValueError("Model does not match local policy")
-    return dict(id=event["id"], agent=agent, model=item["model"], thread=event["thread"],
-                prompt="Give a text proposal only. Do not use tools or modify files. Task: "+item["task"])
+    return {"id": event["id"], "agent": agent, "model": item["model"], "thread": event["thread"],
+                "prompt": "Give a text proposal only. Do not use tools or modify files. Task: "+item["task"]}
 
 
 def approve(team, job, confirmation, database, execute=run):

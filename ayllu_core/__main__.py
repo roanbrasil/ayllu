@@ -20,6 +20,7 @@ COMMANDS = {
     "debate": "cli.debate",
     "dispatch": "runtime.dispatch",
     "engineering": "collaboration.engineering",
+    "execute": "cli.execute",
     "workspace": "collaboration.workspace",
     "fleet": "coordination.fleet",
     "market": "coordination.market",

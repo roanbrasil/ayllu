@@ -279,7 +279,7 @@ def roadmap_work(
     thread: str,
     item: str,
     revision: str,
-    action: Literal["claim", "renew", "release", "submit", "accept", "return"],
+    action: Literal["claim", "renew", "release", "submit", "accept", "return", "verify"],
     ticket: str = "",
     evidence: str = "",
 ) -> dict[str, Any]:

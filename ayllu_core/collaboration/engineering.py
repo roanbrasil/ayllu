@@ -6,9 +6,9 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from ayllu_core.collaboration.workspace import changes, git, open_team, overlaps
 from ayllu_core.runtime.team import MODEL, POLICY, infer
 from ayllu_core.runtime.workers import invoke
-from ayllu_core.collaboration.workspace import changes, git, open_team, overlaps
 
 
 def propose(agent, prompt):

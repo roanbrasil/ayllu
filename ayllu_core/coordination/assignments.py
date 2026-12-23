@@ -8,7 +8,9 @@ from ayllu_core.coordination.goals import REVIEWERS, invalidate, log, required_t
 LEASE_SECONDS = 1200
 
 
-def transition(g, agent, action, item, revision, ticket="", evidence=""):
+def transition(
+    g, agent, action, item, revision, ticket="", evidence="", *, delegate=None
+):
     if agent not in (*REVIEWERS, "local") or revision != g["revision"]:
         raise ValueError("Unknown role or stale snapshot. Refresh goal_status.")
     issue = g["items"].get(item)
@@ -17,11 +19,11 @@ def transition(g, agent, action, item, revision, ticket="", evidence=""):
     now = time.time()
     job = issue.get("work", {})
     active = job.get("expires", 0) > now
-    submitted = job.get("status") == "submitted"
+    submitted = job.get("status") in ("submitted", "draft", "reviewed")
     if action == "claim":
         if submitted or active:
             raise ValueError("Work already claimed or awaiting review")
-        if not job and issue["owner"] not in ("team", "all", agent):
+        if not job and issue["owner"] not in ("team", "all", agent, delegate):
             raise ValueError("First claim reserved for the assigned role")
         if any(
             other.get("work", {}).get("agent") == agent
@@ -42,7 +44,23 @@ def transition(g, agent, action, item, revision, ticket="", evidence=""):
     else:
         if not ticket or ticket != job.get("ticket"):
             raise ValueError("Expired or unknown assignment ticket")
-        if action in ("accept", "return"):
+        if job.get("status") == "draft":
+            if (
+                action not in ("verify", "return")
+                or agent != job["validator"]
+                or agent == job["agent"]
+            ):
+                raise ValueError(
+                    "The assigned peer must verify or return the isolated draft"
+                )
+            job.update(
+                reviewer=agent,
+                review=required_text(evidence),
+                status="reviewed" if action == "verify" else "returned",
+            )
+        elif job.get("status") == "reviewed":
+            raise ValueError("Integrate and validate the candidate separately")
+        elif action in ("accept", "return"):
             if not submitted or agent not in REVIEWERS or agent == job["agent"]:
                 raise ValueError("A different reviewer must inspect the submission")
             reason = required_text(evidence)
@@ -108,7 +126,7 @@ def next_assignment(g, agent, revision):
             if job["agent"] == agent:
                 return {"item": key, "work": dict(job)}
             continue
-        if job.get("status") == "submitted":
+        if job.get("status") in ("submitted", "draft", "reviewed"):
             continue
         owner = issue["owner"]
         if owner == agent or owner in ("team", "all") or (job and agent != "local"):

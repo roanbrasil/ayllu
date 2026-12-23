@@ -59,13 +59,14 @@ function draw(g){
  for(const [key,item] of ideas){
  const job=item.work||{}
  const expired=job.status==='working'&&job.expires*1000<=Date.now()
- const status=item.resolution?'Accepted':expired?'Lease expired':({working:'In progress',submitted:'Needs peer review',released:'Available',returned:'Changes requested'}[job.status]||'Queued')
+ const status=item.resolution?'Accepted':expired?'Lease expired':({draft:'Draft ready',reviewed:'Awaiting integration',working:'In progress',submitted:'Needs peer review',released:'Available',returned:'Changes requested'}[job.status]||'Queued')
  const line=add(queue,'div','','line'),row=add(line,'div','','row')
  add(row,'strong',job.agent||item.owner)
  add(row,'b',status,item.resolution?'pass':'warn')
  add(line,'p',item.text)
  add(line,'small',key+(job.attempt?' · Attempt '+job.attempt:''))
  if(job.expires&&!expired)add(line,'small','Reserved until '+new Date(job.expires*1000).toLocaleString())
+ if(job.validator)add(line,'small','Assigned reviewer · '+job.validator)
  if(job.evidence)add(line,'p','Evidence · '+job.evidence)
  if(job.review)add(line,'small','Review by '+job.reviewer+' · '+job.review)
  }
