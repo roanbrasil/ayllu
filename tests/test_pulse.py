@@ -1,0 +1,105 @@
+import tempfile
+import unittest
+from contextlib import nullcontext
+from pathlib import Path
+from unittest.mock import Mock
+
+from ayllu_core.coordination.goals import create
+from ayllu_core.coordination.pulse import coordinate, ingest, requests
+
+
+class PulseTests(unittest.TestCase):
+    def setUp(self):
+        self.g = create("/project", "lab", "Test", ["verify"])
+        self.g.update(commit="a" * 40, signature="s", live=True)
+        self.g["items"]["idea-a"] = {"owner": "codex", "text": "task"}
+        self.state = {"cursor": 0, "peers": {}, "sent": {}}
+
+    def signal(self, text, role="codex", stamp=3000):
+        ingest(
+            self.state,
+            [
+                {
+                    "cursor": self.state["cursor"] + 1,
+                    "agent": role,
+                    "kind": "message",
+                    "thread": "lab",
+                    "text": text,
+                    "timestamp": stamp,
+                }
+            ],
+            "lab",
+            3000,
+        )
+
+    def test_expiration(self):
+        self.signal("[heartbeat] working")
+        self.assertEqual(requests(self.g, self.state, 3899), {})
+        self.assertIn("codex", requests(self.g, self.state, 3900))
+        self.assertFalse(self.g["votes"])
+
+    def test_request_handoff(self):
+        self.state["sent"]["claude"] = 2999
+        self.signal("[heartbeat] waiting claude")
+        self.assertEqual(
+            requests(self.g, self.state, 3000), {"claude": ("answer", "codex")}
+        )
+        self.state["answers"] = {"claude": 3000}
+        self.assertFalse(requests(self.g, self.state, 3001))
+
+    def test_bad_signals(self):
+        self.signal("[heartbeat] waiting codex")
+        self.signal("[heartbeat] working", stamp=2100)
+        self.signal("[heartbeat] working", role="chair")
+        self.signal("[heartbeat] working", stamp=4000)
+        self.assertFalse(self.state["peers"])
+
+    def test_fallback_no_duplicate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Mock(path=Path(tmp) / "state.json", room="demo", thread="lab")
+            store.transaction.side_effect = lambda: nullcontext(self.g)
+            team = Mock()
+            team.bus.read.return_value = []
+            team.bus.send.return_value = {"cursor": 2}
+            choose = Mock(side_effect=ValueError)
+            coordinate(store, team, choose)
+            coordinate(store, team, choose)
+            team.bus.send.assert_called_once()
+            self.assertEqual(team.bus.send.call_args.args[0], "chair")
+            self.assertEqual(self.g["coordination"]["decision"]["sender"], "chair")
+            choose.assert_called_once()
+
+    def test_doctor_reports_dependency_without_mutation(self):
+        from ayllu_core.cli.doctor import report
+
+        self.signal("[heartbeat] waiting gemini")
+        info = report(self.g, {"checked": 3000}, self.state, {"guardian": True}, 3001)
+        self.assertEqual(info["agents"]["codex"]["heartbeat"], "waiting")
+        self.assertIn("codex needs a reply from gemini.", info["next"])
+        self.assertFalse(self.g["votes"])
+
+    def test_stale_round_suppresses_delivery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Mock(path=Path(tmp) / "state.json", room="demo", thread="lab")
+            store.transaction.side_effect = [
+                nullcontext(self.g),
+                nullcontext(dict(self.g, round="new")),
+                nullcontext(self.g),
+            ]
+            team = Mock()
+            team.bus.read.return_value = []
+            choose = Mock(return_value=({"first": "codex", "focus": "handoff"}, 10, 2))
+            coordinate(store, team, choose)
+            team.bus.send.assert_not_called()
+            team.record.assert_called_once()
+
+    def test_consensus_stops_requests(self):
+        from ayllu_core.coordination.goals import REVIEWERS
+
+        self.g.update(clean=True, checks={"unit": "passed"})
+        for item in self.g["items"].values():
+            item["resolution"] = {"agent": "claude"}
+        self.g["recommendations"] = {a: {} for a in REVIEWERS}
+        self.g["votes"] = dict.fromkeys(REVIEWERS, True)
+        self.signal("[heartbeat] waiting claude")
+        self.assertFalse(requests(self.g, self.state, 3001))

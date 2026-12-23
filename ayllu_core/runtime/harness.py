@@ -49,6 +49,11 @@ def instructions(agent):
         "with the full revision. Use roadmap_work to renew before 20 minutes, release blocked "
         "work or submit evidence on the clean candidate. Use separate worktrees for edits. "
         "Ask another reviewer to verify the submitted ticket. Refresh after snapshot changes. "
+        "When participating in an active mission, use discuss on the mission thread to "
+        "send [heartbeat] working at each status change and about every 10 minutes while active. "
+        "For dependencies send [heartbeat] waiting claude (use the actual peer), then a separate "
+        "question with target set to that peer. Use [heartbeat] blocked or [heartbeat] idle as appropriate. "
+        "Never report another client's presence. "
         "Do not include credentials or private data. "
     )
     if agent == "web":
