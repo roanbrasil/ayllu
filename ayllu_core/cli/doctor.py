@@ -69,6 +69,8 @@ def report(g, health, pulse, services, now):
             }
         peers[role] = {
             "handoff": handoff,
+            "client_recovery": g.get("client_recovery", {}).get(role),
+            "review_retry": g.get("recovery_rounds", {}).get(role) == g["round"],
             "eta_epoch": (heartbeat or {}).get("due"),
             "followup": followup(heartbeat or {}, now),
             "heartbeat": status,

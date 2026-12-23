@@ -59,3 +59,13 @@ AYLLU_KAFKA_REHEARSAL=1 .venv/bin/python -m unittest tests.test_consensus_kafka
 ```
 
 The test uses a temporary Kafka topic for coordination and a synthetic in-memory mission for votes. It reloads serialized worker state, replaces the Kafka client and verifies that a delayed acknowledgement cannot restore an old vote. The broker must allow creating and deleting the test topic. No live mission is updated.
+
+## Recover a stopped worker
+
+Add `--watch-qwen` to the existing Guardian launcher to supervise the watcher alongside validation and review. Keep `--reroute-overdue` if you already use review reassignment. The Guardian waits for the mission lock if a standalone watcher is running. It checks again after an exit and leaves a completed mission alone.
+
+For a dedicated headless reviewer already installed as a user service, add one mapping per worker. For example, append `--recover-unit codex=ayllu-lab-codex.service` to that Guardian command. The same mapping also works with standalone `watch-mission --qwen`. Use a separate service for each reviewer and mission. Each must publish its own Ayllu heartbeat. Leave interactive terminals unmapped.
+
+The watcher starts a failed unit after a signal, core dump, timeout, watchdog failure or temporary exit code 75. It leaves stopped units alone. It records the attempt before launch and waits for a newer heartbeat from the same reviewer before allowing another recovery. An authentication or permission error requires operator intervention. Check `./ayllu doctor --thread chaski-lab` and the user journal. A successful service start alone cannot confirm recovery.
+
+Automatic reviews get one extra attempt per evidence round after an interrupted final lease or a transient failure and ten minutes of cooldown. This can incur model usage. A new review never casts a vote. The user service manager must be reachable for unit recovery. The watcher can still coordinate through Kafka without it.

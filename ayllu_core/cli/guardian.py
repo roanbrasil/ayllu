@@ -27,10 +27,30 @@ def main():
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--thread", required=True)
     parser.add_argument("--room", default="kafka-demo")
+    parser.add_argument(
+        "--watch-qwen",
+        action="store_true",
+        help="Supervise the mission watcher and Qwen coordinator",
+    )
+    parser.add_argument("--reroute-overdue", action="store_true")
+    parser.add_argument(
+        "--recover-unit", action="append", default=[], metavar="ROLE=UNIT"
+    )
     parser.add_argument("--auto-review", action="store_true")
     parser.add_argument("--resume", choices=(*REVIEWERS, "local"))
     parser.add_argument("--monitor", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.recover_unit or args.reroute_overdue:
+        from ayllu_core.coordination.client_recovery import mapping
+
+        if not args.watch_qwen:
+            parser.error("Watcher options require --watch-qwen")
+        try:
+            units = [mapping(v) for v in args.recover_unit]
+        except argparse.ArgumentTypeError as exc:
+            parser.error(str(exc))
+        if len(dict(units)) != len(units) or len({u for _, u in units}) != len(units):
+            parser.error("Configure each reviewer and service only once")
     repo = args.repo.resolve(strict=True)
     store = Goals(args.room, args.thread)
     with store.transaction() as g:
@@ -73,6 +93,19 @@ def main():
             + common
             + (["--auto-review"] if args.auto_review else []),
         }
+        if args.watch_qwen:
+            services["watch"] = base + [
+                "watch-mission",
+                "--room",
+                args.room,
+                "--thread",
+                args.thread,
+                "--qwen",
+            ]
+            if args.reroute_overdue:
+                services["watch"].append("--reroute-overdue")
+            for value in args.recover_unit:
+                services["watch"].extend(["--recover-unit", value])
         children = {}
         restart = {}
 
@@ -94,6 +127,15 @@ def main():
                         continue
                     if name == "loop" and not unlocked(lock_path):
                         continue
+                    if name == "watch":
+                        if not unlocked(store.path.with_suffix(".watch")):
+                            continue
+                        from ayllu_core.coordination.goals import view
+
+                        with store.transaction() as current:
+                            if view(current)["status"] == "production_ready":
+                                restart[name] = time.monotonic() + 30
+                                continue
                     children[name] = subprocess.Popen(command)
                     print(name, "started", children[name].pid, flush=True)
                 time.sleep(5)
