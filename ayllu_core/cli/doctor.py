@@ -97,6 +97,9 @@ def report(g, health, pulse, services, now):
         "snapshot": g["revision"],
         "status": view(g)["status"],
         "services": services,
+        "intervention": g.get("intervention")
+        if g.get("intervention", {}).get("round") == g["round"]
+        else None,
         "agents": peers,
         "checks": g["checks"],
         "open": len(view(g)["blockers"]),

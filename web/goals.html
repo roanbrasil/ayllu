@@ -57,6 +57,15 @@ function draw(g){
  const d=g.coordination.decision
  add(goal,'small',(d.sender==='local'?'Local Qwen':'Fallback coordinator')+' · '+d.focus+' · '+d.first+' first · '+new Date(d.at*1000).toLocaleTimeString())
  }
+ const audit=g.intervention
+ if(audit?.round===g.round&&Object.keys(audit.actions).length){
+ const panel=block('Coordinator interventions')
+ add(panel,'small','Monitored '+audit.base.slice(0,12)+' · '+new Date(audit.checked*1000).toLocaleTimeString())
+ for(const [key,action] of Object.entries(audit.actions)){
+ add(panel,'strong',action.recipient+' · '+(audit.sent[key]?'Sent #'+audit.sent[key]:'Queued'))
+ add(panel,'p',action.next)
+ }
+ }
  const grid=add(root,'div','','grid')
  for(const a of g.reviewers){
  const card=add(grid,'article'),head=add(card,'div','','row')

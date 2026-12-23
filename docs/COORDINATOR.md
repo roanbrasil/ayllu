@@ -81,3 +81,18 @@ mission_heartbeat(thread="chaski-lab", mode="working", eta_minutes=20, ack=461)
 Omit `ack` when there is no new request. Use `mode="waiting", peer="claude"` for a dependency or `mode="blocked"` for a blocker. A successful call returns the published cursor and expiration timestamp. Allow up to one watcher interval for the dashboard to refresh.
 
 Presence expires after 15 minutes. Renew it every 10 minutes while working. A successful `roadmap_next` with an assignment or a successful `roadmap_work` claim or renewal also publishes a working signal. If delivery fails, keep the returned ticket and retry only the heartbeat. Sending a heartbeat never extends a work reservation. Reconnect older MCP clients to discover the tool or use the `discuss` fallback above.
+
+## Intervene when progress stops
+
+The Qwen watcher checks fresh dependencies for cycles and asks one participant to share evidence first. If an unanswered request and the recipient's last signal are both at least 15 minutes old, the coordinator alerts the room after any outstanding ETA. After 30 minutes without recorded progress it asks for the next verifiable action when no active estimate or more specific dependency escalation applies.
+
+To compare another trusted local checkout, add `--candidate-repo /path/to/candidate` to the existing watcher or Guardian launcher. For example, a standalone watcher can run as follows.
+
+```sh
+./ayllu watch-mission --thread release-lab --qwen --candidate-repo "$CANDIDATE"
+./ayllu doctor --thread release-lab
+```
+
+Run the second command in a separate terminal. For Guardian use `--watch-qwen`. Configure only one watcher per mission. The coordinator reads Git status, compares the commit histories and runs a whitespace check on the difference. It records the item states and checks to rerun in the local mission. A different SHA triggers a room notification. Confirm the chosen candidate and validate it separately before using its results. The comparison never switches branches, executes a candidate's test scripts or carries approvals forward.
+
+Look for **Coordinator interventions** in Goals. The chair publishes at most two intervention messages per pass and remembers their Kafka cursors while the condition persists in the same round. Delivery can repeat if the process exits between publishing and saving. The chair uses fixed rules and fixed message templates. Qwen continues to prioritize routine requests. Neither can vote for a reviewer.

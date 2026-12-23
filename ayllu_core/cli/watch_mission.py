@@ -120,6 +120,7 @@ def tick(store, notify, threshold=1800, reroute=False):
             reassign_overdue(g, bottlenecks(g, now, threshold), now)
         state = assess(g, old, now, threshold)
         g["queue_health"] = state["queue"]
+        g["coordination_stalled"] = state["stalled"]
         if not state["ready"] and state["live"]:
             recover(g, state, now)
     state["guardian"] = not unlocked(store.path.with_suffix(".guardian"))
@@ -186,12 +187,18 @@ def main():
     parser.add_argument(
         "--recover-unit", type=mapping, action="append", default=[], metavar="ROLE=UNIT"
     )
+    parser.add_argument(
+        "--candidate-repo",
+        help="Compare a trusted candidate checkout without switching the mission",
+    )
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     if len(dict(args.recover_unit)) != len(args.recover_unit) or len(
         {u for _, u in args.recover_unit}
     ) != len(args.recover_unit):
         parser.error("Configure each reviewer and service only once")
+    if args.candidate_repo and not args.qwen:
+        parser.error("--candidate-repo requires --qwen")
     if args.review_minutes < 1:
         parser.error("Review threshold must be positive")
     store = Goals(args.room, args.thread)
@@ -225,6 +232,9 @@ def main():
                     if team is None:
                         team = Team("kafka", store.room, "langchain")
                     coordinate(store, team)
+                    from ayllu_core.coordination.intervention import intervene
+
+                    intervene(store, team, args.candidate_repo)
             except Exception as error:
                 print("Health check failed", type(error).__name__, flush=True)
                 if args.once:
