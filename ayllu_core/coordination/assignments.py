@@ -9,7 +9,16 @@ LEASE_SECONDS = 1200
 
 
 def transition(
-    g, agent, action, item, revision, ticket="", evidence="", *, delegate=None
+    g,
+    agent,
+    action,
+    item,
+    revision,
+    ticket="",
+    evidence="",
+    *,
+    delegate=None,
+    reviewers=None,
 ):
     if agent not in (*REVIEWERS, "local") or revision != g["revision"]:
         raise ValueError("Unknown role or stale snapshot. Refresh goal_status.")
@@ -20,6 +29,13 @@ def transition(
     job = issue.get("work", {})
     active = job.get("expires", 0) > now
     submitted = job.get("status") in ("submitted", "draft", "reviewed")
+    if reviewers is not None and (
+        action != "submit"
+        or not 1 <= len(reviewers) <= 2
+        or len(set(reviewers)) != len(reviewers)
+        or any(r == agent or r not in REVIEWERS for r in reviewers)
+    ):
+        raise ValueError("Name one or two distinct peers on submission")
     if action == "claim":
         if submitted or active:
             raise ValueError("Work already claimed or awaiting review")
@@ -60,7 +76,19 @@ def transition(
             )
         elif job.get("status") == "reviewed":
             raise ValueError("Integrate and validate the candidate separately")
+        elif action == "acknowledge":
+            if job.get("status") != "submitted" or agent not in job.get(
+                "reviewers", []
+            ):
+                raise ValueError(
+                    "Only a named reviewer can acknowledge this submission"
+                )
+            if agent in job["acknowledged"]:
+                return dict(job)
+            job["acknowledged"][agent] = now
         elif action in ("accept", "return"):
+            if job.get("reviewers") and agent not in job["acknowledged"]:
+                raise ValueError("A named reviewer must acknowledge the handoff first")
             if not submitted or agent not in REVIEWERS or agent == job["agent"]:
                 raise ValueError("A different reviewer must inspect the submission")
             reason = required_text(evidence)
@@ -76,6 +104,14 @@ def transition(
                     )
                 if job["revision"] != revision or job["signature"] != g["signature"]:
                     raise ValueError("Submission no longer matches the candidate")
+                if job.get("reviewers"):
+                    if agent in job["approvals"]:
+                        return dict(job)
+                    job["approvals"][agent] = reason
+                    if len(job["approvals"]) < len(job["reviewers"]):
+                        log(g, agent, "peer_accept", item, reason)
+                        g["pending"][-1].update(item=item, targets=[job["agent"]])
+                        return dict(job)
                 issue["resolution"] = {
                     "agent": agent,
                     "text": reason,
@@ -101,6 +137,8 @@ def transition(
                 evidence=required_text(evidence),
                 signature=g["signature"],
             )
+            if reviewers:
+                job.update(reviewers=list(reviewers), acknowledged={}, approvals={})
         else:
             raise ValueError("Only the current lease holder may perform this action")
     log(
@@ -110,7 +148,34 @@ def transition(
         item,
         job.get("review") or job.get("evidence") or "Roadmap assignment",
     )
+    if job.get("reviewers"):
+        g["pending"][-1].update(
+            item=item,
+            targets=job["reviewers"] if action == "submit" else [job["agent"]],
+        )
     return dict(job)
+
+
+def responsibilities(g, role):
+    rows = []
+    for key, issue in g["items"].items():
+        job = issue.get("work", {})
+        if job.get("status") != "submitted":
+            continue
+        for peer in job.get("reviewers", []):
+            if role not in (peer, job["agent"]) or peer in job["approvals"]:
+                continue
+            rows.append(
+                {
+                    "item": key,
+                    "sender": job["agent"],
+                    "reviewer": peer,
+                    "stage": "reviewing"
+                    if peer in job["acknowledged"]
+                    else "awaiting receipt",
+                }
+            )
+    return rows
 
 
 def next_assignment(g, agent, revision):
