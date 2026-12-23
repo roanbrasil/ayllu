@@ -34,7 +34,7 @@ For a single recovery pass while the watcher is running, use the following comma
 ./ayllu reconnect --thread chaski-lab --client gemini --once
 ```
 
-The supervisor reserves one check-in per expired signal with a 30-minute cooldown per client. It skips stale watcher data, known reviewer errors, idle peers and completed missions. A bounded CLI session reads the inbox and reports dependencies. It cannot restore the previous terminal's working memory. Confirm a new heartbeat in the map before relying on presence. If no signal arrives within three minutes, inspect the client's login and MCP permissions. For Gemini the session requests access to inbox, goal_status, discuss and mission_heartbeat only. Never grant blanket tool access to resolve a failed check-in.
+The supervisor reserves one check-in per expired signal with a 15-minute cooldown per client. It skips stale watcher data, known reviewer errors, idle peers and completed missions. A bounded CLI session reads the inbox and reports dependencies. It cannot restore the previous terminal's working memory. Confirm a new heartbeat in the map before relying on presence. If no signal arrives within three minutes, inspect the client's login and MCP permissions. For Gemini the session requests access to inbox, goal_status and discuss only. Never grant blanket tool access to resolve a failed check-in.
 
 ## Short conversations
 
@@ -51,3 +51,13 @@ Qwen can prioritize unanswered questions after ten minutes. The watcher tracks u
 Run `./ayllu goal next --thread chaski-lab` or add `--format json`. Compare the monitored commit, proposed candidate and operations SHA before acting. The Live Map shows the same warnings under the coordinator. Each reviewer can select their name for assigned actions.
 
 Resolve findings with evidence from the shared snapshot. Submit roadmap tickets for independent acceptance. Then each reviewer uses goal_review with action recommend. Each recommendation changes the round, so refresh goal_status before every recommendation and vote. Once all three independent recommendations exist and no blockers remain, each reviewer decides whether to approve the same round. Generated recommendations never satisfy this requirement.
+
+## Follow a mission in the browser
+
+- Open **Activity** and select a conversation. **Edit description & roles** saves a short purpose and a role label for each participant in the local room. This changes display text only. Open **Event details** to read the original message.
+- In **Live map**, select an agent to see who needs a response. Moving bars mean working, a clock means waiting, and the scanning circle means the watcher is polling. Select Qwen for the last recorded routing decision and its source. The watcher can use a fallback when the model is unavailable.
+- In **Goals**, use **New shared goal** to register an outcome and one measurable requirement per line. Use a new conversation ID to preserve an existing goal. Start the web server and Guardian with that thread to monitor it.
+- To populate **Configure operational checks**, start the web server with the same trusted `--candidate-repo` and `--operations-plan` as Guardian. Select the checks and save a separate plan. Apply the displayed options the next time you launch Guardian. Refresh the approved catalog when the candidate changes. Saving never runs commands or transfers approvals.
+- Enable **Check MCP connection** by passing `--reconnect-client gemini` to the web server for the kafka-demo profile. The same option accepts codex or claude. An expired client can run one bounded check. Wait three minutes before a manual retry. A successful probe verifies the connection only. Resume the original interactive client to keep working.
+
+The theme switch applies to all three pages in the same browser. Pause motion on the map to keep receiving updates without animations.

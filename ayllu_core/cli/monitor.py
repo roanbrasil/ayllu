@@ -11,6 +11,7 @@ from fastapi import Header, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
 
+from ayllu_core.cli.context import directory, profiles
 from ayllu_core.cli.doctor import held
 from ayllu_core.coordination.goals import REVIEWERS, view
 from ayllu_core.coordination.next_steps import next_steps
@@ -24,9 +25,74 @@ class Control(BaseModel):
     agent: Literal["codex", "gemini", "claude"] | None = None
 
 
+def explain(text):
+    parts = text.split()
+    tag = parts[0] if parts else ""
+    if tag == "[heartbeat]":
+        mode = parts[1] if len(parts) > 1 else ""
+        peer = parts[2] if len(parts) > 2 else ""
+        target = ", ".join(a.capitalize() for a in peer.split(",") if a in REVIEWERS)
+        if mode == "working":
+            eta = next(
+                (
+                    s[4:-1]
+                    for s in parts
+                    if s.startswith("eta=")
+                    and s.endswith("m")
+                    and s[4:-1].isdigit()
+                    and len(s) < 10
+                ),
+                None,
+            )
+            return (
+                "Working. Estimated time remaining at check-in: " + eta + " min."
+                if eta
+                else "Work is in progress. No estimate reported."
+            )
+        if mode in ("waiting", "blocked"):
+            return (
+                ("Waiting for " if mode == "waiting" else "Blocked. Needs input from ")
+                + target
+                + "."
+                if target
+                else "Waiting for help. No peer named."
+            )
+        return (
+            "Available for work."
+            if mode == "idle"
+            else "Reported presence to the coordinator."
+        )
+    if tag == "[intervention]":
+        if "heartbeat expired" in text:
+            return "An agent missed its check-in. A fresh signal is needed."
+        if "Candidate checkout" in text:
+            return "The release copy changed or is unavailable. Verify the commit before approval."
+        if "differs from proposed" in text:
+            return "Agents are reviewing different commits. Agree on one version."
+        if "Circular wait" in text:
+            return (
+                "Reviewers are waiting on each other. Share available evidence first."
+            )
+    if tag.startswith("[reply="):
+        return "Responded to an earlier question."
+    return {
+        "[request]": "Asked for a reply. Each recipient answers separately.",
+        "[chat]": "Shared a short update with the selected peers.",
+        "[reconnect]": "Requested a new signal. Delivery alone does not confirm recovery.",
+        "[presence]": "The last check-in expired. A new one was requested."
+        if "expired" in text
+        else "Asked for a check-in before the current one expires.",
+        "[operations]": "Reported automated checks for independent review.",
+        "[coordination]": "Requested a progress update or a handoff.",
+        "[intervention]": "The coordinator flagged a problem that needs attention.",
+        "[recovery]": "A recovery session reported back. Check the next heartbeat for availability.",
+    }.get(tag, "Shared an update. Open Activity to read the message.")
+
+
 def events(rows, thread):
     roles = (*REVIEWERS, "chair", "local")
     kinds = {
+        "[recovery]": "MCP connection check",
         "[chat]": "Conversation",
         "[request]": "Question",
         "[heartbeat]": "Heartbeat",
@@ -60,12 +126,13 @@ def events(rows, thread):
                 "sender": r["agent"],
                 "target": target,
                 "action": label,
+                "description": explain(text),
             }
         )
     return result[-40:]
 
 
-def install_monitor(app, store, team, port):
+def install_monitor(app, store, team, port, reconnect_clients=()):
     lock = Lock()
     controls = Lock()
     recent = {}
@@ -120,7 +187,13 @@ def install_monitor(app, store, team, port):
                     else "unknown"
                 )
                 agents[role] = {
-                    "recovery": g.get("reconnect", {}).get(role, {}).get("status"),
+                    "can_reconnect": role in reconnect_clients
+                    and store.room == "kafka-demo",
+                    "recovery": "expired"
+                    if mode == "expired"
+                    and g.get("reconnect", {}).get(role, {}).get("status")
+                    == "signal_received"
+                    else g.get("reconnect", {}).get(role, {}).get("status"),
                     "responsibilities": responsibilities(g, role),
                     "mode": mode,
                     "at": peer.get("at"),
@@ -131,10 +204,17 @@ def install_monitor(app, store, team, port):
                 }
             return {
                 "plan": next_steps(g),
+                "context": profiles(directory(store.room, "kafka")).get(
+                    store.thread, {}
+                ),
                 "thread": store.thread,
                 "room": store.room,
                 "commit": g.get("commit", ""),
                 "checked": c.get("checked"),
+                "triage": {
+                    key: c.get("decision", {}).get(key)
+                    for key in ("first", "focus", "at", "sender")
+                },
                 "online": cache["online"],
                 "services": services,
                 "error": bool(g.get("coordination_error")),
@@ -212,6 +292,33 @@ def install_monitor(app, store, team, port):
                     503, "Delivery unconfirmed. Check Kafka before retrying."
                 ) from exc
             recent[key] = time.monotonic()
+            if payload.agent in reconnect_clients and store.room == "kafka-demo":
+                from ayllu_core.cli.reconnect import finish, reserve
+
+                now = time.time()
+                with store.transaction() as current:
+                    state = current.get("coordination", {})
+                    launch = reserve(current, payload.agent, now, manual=True)
+                    cursor = state.get("cursor", 0)
+                    error = current["errors"].get(payload.agent)
+                    expired = (
+                        now - state.get("peers", {}).get(payload.agent, {}).get("at", 0)
+                        >= TTL
+                    )
+                if launch:
+                    Thread(
+                        target=finish,
+                        args=(store, payload.agent, now, cursor),
+                        daemon=True,
+                    ).start()
+                    msg = "Checking MCP. Resume the worker separately to restore its heartbeat."
+                elif error:
+                    msg = "Client blocked. Check login and tool permissions."
+                elif expired:
+                    msg = "No new client launched. Check watcher freshness and the last recovery attempt."
+                else:
+                    msg = "Recent signal on record. Requested an update without starting a second client."
+                return {"message": msg, "at": event["timestamp"]}
             return {
                 "message": f"Request #{event['cursor']} sent. Waiting for a fresh heartbeat.",
                 "at": event["timestamp"],

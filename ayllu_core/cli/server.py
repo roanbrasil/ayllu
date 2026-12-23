@@ -16,6 +16,14 @@ parser.add_argument("--room", default="studio")
 parser.add_argument(
     "--market", type=Path, help="Trusted operator-supplied adapter configuration"
 )
+parser.add_argument(
+    "--reconnect-client",
+    choices=["codex", "gemini", "claude"],
+    action="append",
+    default=[],
+)
+parser.add_argument("--operations-plan", type=Path)
+parser.add_argument("--candidate-repo", type=Path)
 parser.add_argument("--cluster", action="store_true")
 parser.add_argument("--port", type=int, default=18787)
 parser.add_argument(
@@ -50,7 +58,7 @@ def discuss(
     target: Literal["all", "claude", "codex", "gemini", "local"] = "all",
 ) -> dict[str, Any]:
     """Post a public message. Target is a routing hint, not privacy."""
-    return team.bus.send(args.agent, text, "message", thread, target,compact=True)
+    return team.bus.send(args.agent, text, "message", thread, target, compact=True)
 
 
 @server.tool()
@@ -424,6 +432,9 @@ def web():
     app = FastAPI()
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
+    from ayllu_core.cli.context import directory, install_context, profiles
+
+    install_context(app, args, args.project)
     if args.project:
         from threading import Thread
 
@@ -445,7 +456,7 @@ def web():
         from ayllu_core.cli.monitor import install_monitor
 
         install_features(app, store, args.port)
-        install_monitor(app, store, team, args.port)
+        install_monitor(app, store, team, args.port, args.reconnect_client)
 
         @app.get("/goals")
         def goals_page():
@@ -458,6 +469,9 @@ def web():
                 "thread": args.thread,
                 "room": args.room,
                 "auto": args.auto_review,
+                "context": profiles(directory(args.room, args.broker)).get(
+                    args.thread, {}
+                ),
             }
             if store.path.exists():
                 with store.transaction() as state:
@@ -473,10 +487,14 @@ def web():
             ):
                 raise HTTPException(403)
             try:
+                target = mission(payload.get("thread") or args.thread)
                 initial = create(
-                    project, args.thread, payload.get("prompt"), payload.get("criteria")
+                    project,
+                    target.thread,
+                    payload.get("prompt"),
+                    payload.get("criteria"),
                 )
-                with store.transaction(initial) as state:
+                with target.transaction(initial) as state:
                     return view(state)
             except ValueError as exc:
                 raise HTTPException(409, str(exc)) from exc
@@ -514,13 +532,26 @@ def web():
         def fleet_data():
             return fleet.snapshot()
 
+    @app.get("/shell.css")
+    def shell_css():
+        return FileResponse(ROOT / "web/shell.css")
+
+    @app.get("/shell.js")
+    def shell_js():
+        return FileResponse(ROOT / "web/shell.js")
+
     @app.get("/logo")
     def logo():
         return FileResponse(ROOT / "assets/ayllu.png")
 
     @app.get("/state")
     def state():
-        return dict(team.report(), goals=bool(args.project))
+        return dict(
+            team.report(),
+            goals=bool(args.project),
+            active_thread=args.thread if args.project else None,
+            contexts=profiles(directory(args.room, args.broker)),
+        )
 
     uvicorn.run(app, host="127.0.0.1", port=args.port)
 
