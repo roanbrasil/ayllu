@@ -5,6 +5,7 @@ from typing import Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 
+from ayllu_core.coordination.session_presence import Presence
 from ayllu_core.runtime.harness import instructions
 from ayllu_core.runtime.team import MEMBERS, ROOT, Team
 
@@ -51,6 +52,22 @@ if args.broker == "p2p":
         return team.bus.peer.status()
 
 
+presence = Presence()
+
+
+def track(thread, mode, cursor, ticket=None):
+    if args.broker == "kafka" and cursor:
+        presence.start(
+            server.get_context().session,
+            mission(thread),
+            team.bus,
+            args.agent,
+            mode,
+            cursor,
+            ticket,
+        )
+
+
 @server.tool()
 def discuss(
     text: str,
@@ -58,7 +75,11 @@ def discuss(
     target: Literal["all", "claude", "codex", "gemini", "local"] = "all",
 ) -> dict[str, Any]:
     """Post a public message. Target is a routing hint, not privacy."""
-    return team.bus.send(args.agent, text, "message", thread, target, compact=True)
+    event = team.bus.send(args.agent, text, "message", thread, target, compact=True)
+    parts = text.lower().split()
+    if len(parts) >= 2 and parts[0] == "[heartbeat]":
+        track(thread, parts[1], event["cursor"])
+    return event
 
 
 @server.tool()
@@ -297,12 +318,12 @@ def mission_heartbeat(
     ack: int | None = None,
 ) -> dict[str, Any]:
     """Publish your Kafka mission status. Optionally confirm the request cursor you read.
-    Renew every ten minutes during work. This does not renew the task lease."""
+    Report progress every ten minutes. A responsive MCP session refreshes presence every five minutes."""
     from ayllu_core.coordination.heartbeat import publish
 
     with mission(thread).transaction() as state:
         request = state.get("coordination", {}).get("handoffs", {}).get(args.agent)
-    return publish(
+    result = publish(
         team.bus,
         thread,
         args.agent,
@@ -312,6 +333,9 @@ def mission_heartbeat(
         ack=ack,
         request=request,
     )
+    track(thread, mode, result["cursor"])
+    result["ping_interval_s"] = 300
+    return result
 
 
 @server.tool()
@@ -338,6 +362,12 @@ def roadmap_next(thread: str, revision: str) -> dict[str, Any]:
         from ayllu_core.coordination.heartbeat import announce_work
 
         announce_work(team.bus, thread, args.agent, result)
+        track(
+            thread,
+            "working",
+            result["heartbeat"].get("cursor"),
+            result["work"]["ticket"],
+        )
     return result
 
 
@@ -397,6 +427,18 @@ def roadmap_work(
         from ayllu_core.coordination.heartbeat import announce_work
 
         announce_work(team.bus, thread, args.agent, result)
+        track(
+            thread,
+            "working",
+            result["heartbeat"].get("cursor"),
+            ticket
+            if action == "renew"
+            else result.get("ticket")
+            if action == "claim"
+            else None,
+        )
+    elif action in ("submit", "release", "return", "accept", "verify"):
+        presence.stop(thread)
     return result
 
 
@@ -448,9 +490,12 @@ def web():
             with store.transaction() as current:
                 if current["project"] != str(project):
                     raise ValueError("Use a new thread for this project")
-        Thread(
-            target=monitor, args=(team, store, args.auto_review), daemon=True
-        ).start()
+        from ayllu_core.cli.doctor import held
+
+        if not held(store.path.with_suffix(".guardian")):
+            Thread(
+                target=monitor, args=(team, store, args.auto_review), daemon=True
+            ).start()
 
         from ayllu_core.cli.features import install_features
         from ayllu_core.cli.monitor import install_monitor

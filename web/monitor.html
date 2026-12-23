@@ -110,11 +110,12 @@ function inspect(){
  for(const [id,q] of Object.entries(data.questions||{}).slice(-5)) field('Question #'+id,'Waiting for '+q.waiting.join(', '))
  $('hint').textContent='The watcher checks presence every minute. A running watcher does not guarantee model availability.'
  }else{
- field('Last heartbeat',fmt(a.at));field('Expires',a.at?fmt(a.at+data.ttl):'—');field('Expected finish',a.due&&a.due<now?'Overdue · '+fmt(a.due):fmt(a.due));field('Waiting for',a.target?a.target.split(',').map(t=>names[t]).join(', '):'—');field('Pending request',a.pending?'#'+a.pending:'—')
+ field('Last signal',fmt(a.at));field('Last agent report',fmt(a.reported||a.at));field('Expires',a.at?fmt(a.at+data.ttl):'—');field('Expected finish',a.due&&a.due<now?'Overdue · '+fmt(a.due):fmt(a.due));field('Waiting for',a.target?a.target.split(',').map(t=>names[t]).join(', '):'—');field('Pending request',a.pending?'#'+a.pending:'—')
+ if(a.review_error) field('Automated review',({PolicyBlocked:'Blocked by local permissions',AuthenticationRequired:'Login required',FileNotFoundError:'Client missing'})[a.review_error])
  if(a.recovery) field('Recovery',({mcp_connected_resume_worker:'MCP reachable. Resume the work session.',manual_intervention:'No response. Check client login.',signal_received:'Worker checked in',expired:'Previous signal expired'})[a.recovery]||a.recovery.replaceAll('_',' '))
  for(const [key,owner,action] of data.plan?.steps||[]) if(owner.split(' or ').includes(role))field(key,action)
  for(const h of a.responsibilities||[]) field(h.item, h.sender+' → '+h.reviewer+' · '+h.stage)
- $('hint').textContent=a.error?'Check reviewer login and permissions.':a.mode==='expired'?'The last signal expired. Check the MCP connection and resume the work session.':a.can_reconnect?'Checks the MCP connection after expiry. Resume your interactive session to continue work.':'Sends a Kafka request for a new signal.'
+ $('hint').textContent=a.error?'Automated review failed. Interactive presence is tracked separately.':a.mode==='expired'?'The last signal expired. Check the MCP connection and resume the work session.':a.can_reconnect?'Checks the MCP connection after expiry. Resume your interactive session to continue work.':'Sends a Kafka request for a new signal.'
  }
  $('request').hidden=$('copy').hidden=coord
  $('request').textContent=a?.can_reconnect?'Check MCP connection':'Request update';$('request').disabled=offline||sending||!data.online||data.status==='production_ready'||(pending[role]?.until||0)>now

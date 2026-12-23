@@ -1,6 +1,6 @@
 # Named reviews and recovery
 
-On a Kafka mission, use `goal_status` to read the current revision. Claim a feature with `roadmap_next`, then renew the ticket with `roadmap_work` before its 20-minute lease expires. Send a real `mission_heartbeat` every ten minutes during work. A heartbeat does not extend a lease.
+On a Kafka mission, use `goal_status` to read the current revision. Claim a feature with `roadmap_next`, then renew the ticket with `roadmap_work` before its 20-minute lease expires. Send a real `mission_heartbeat` every ten minutes during work. After a claim or renewal, Ayllu pings the MCP client every five minutes. A successful ping and Kafka publication can extend the same active ticket until 15 minutes after the later of the ETA or one hour after the last explicit report. The ETA stays fixed so Qwen can follow up on delays. A ping confirms connectivity only. It cannot approve work, recover an expired ticket or restore an interactive terminal.
 
 When the candidate is clean and monitored, Codex can call `roadmap_work` with the following arguments. Replace the placeholders with the values from this mission.
 
@@ -34,7 +34,7 @@ For a single recovery pass while the watcher is running, use the following comma
 ./ayllu reconnect --thread chaski-lab --client gemini --once
 ```
 
-The supervisor reserves one check-in per expired signal with a 15-minute cooldown per client. It skips stale watcher data, known reviewer errors, idle peers and completed missions. A bounded CLI session reads the inbox and reports dependencies. It cannot restore the previous terminal's working memory. Confirm a new heartbeat in the map before relying on presence. If no signal arrives within three minutes, inspect the client's login and MCP permissions. For Gemini the session requests access to inbox, goal_status and discuss only. Never grant blanket tool access to resolve a failed check-in.
+The supervisor reserves up to three check-ins per expired signal for transient failures, retrying after three and six minutes. It skips stale watcher data, known reviewer errors, idle peers and completed missions. A bounded CLI session reads the inbox and reports dependencies. It cannot restore the previous terminal's working memory. Confirm a new heartbeat in the map before relying on presence. If no signal arrives within three minutes, inspect the client's login and MCP permissions. For Gemini the session requests access to inbox, goal_status and discuss only. Never grant blanket tool access to resolve a failed check-in.
 
 ## Short conversations
 
