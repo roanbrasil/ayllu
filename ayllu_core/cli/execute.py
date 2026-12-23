@@ -77,7 +77,7 @@ def run_job(
         if not g["clean"] or not g["live"]:
             return "waiting"
         issue = g["items"].get(key)
-        if not issue or issue.get("resolution"):
+        if not issue or issue.get("resolution") or issue.get("source") == "github":
             return "skipped"
         previous = issue.get("work", {})
         if (
@@ -160,6 +160,7 @@ def run_job(
             reviewer = route["validator"]
             current.update(
                 status="draft",
+                submitted_at=time.time(),
                 expires=0,
                 validator=reviewer,
                 task=slug,

@@ -59,3 +59,20 @@ class MissionWatch(unittest.TestCase):
         run.return_value.stdout = "failed"
         self.assertTrue(start_failed_unit())
         self.assertIn("start", run.call_args.args[0])
+
+    def test_queue_metrics(self):
+        self.g["items"]["idea-one"] = {
+            "work": {"status": "working", "agent": "codex", "expires": 10}
+        }
+        self.g["items"]["idea-two"] = {
+            "work": {
+                "status": "draft",
+                "agent": "codex",
+                "validator": "claude",
+                "submitted_at": 10,
+            }
+        }
+        q = assess(self.g, {}, 70, 60)["queue"]
+        self.assertEqual(q["expired"], ["idea-one"])
+        self.assertEqual(q["overdue"], ["idea-two"])
+        self.assertEqual(q["by_role"]["claude"]["pending"], 1)

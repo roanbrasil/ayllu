@@ -1,0 +1,299 @@
+"""Manage local mission goals and roadmap features from the CLI."""
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from ayllu_core.cli.execute import validate
+from ayllu_core.collaboration.workspace import git
+from ayllu_core.coordination.goals import (
+    REVIEWERS,
+    Goals,
+    add_feature,
+    create,
+    list_goals,
+    view,
+)
+from ayllu_core.coordination.readiness import (
+    accepted_summary,
+    fetch_issues,
+    import_issues,
+    markdown,
+    report,
+)
+from ayllu_core.runtime.team import STATE
+
+
+def build_plan(goal, *, default_file="README.md", default_check=None, timeout=120):
+    """Build an `ayllu execute` plan template from open `idea-*` roadmap items."""
+    check_cmd = default_check or [
+        ".venv/bin/python",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+    ]
+    jobs = {}
+    for key, item in goal.get("items", {}).items():
+        if (
+            not key.startswith("idea-")
+            or item.get("resolution")
+            or item.get("source") == "github"
+        ):
+            continue
+        owner = item.get("owner")
+        if owner not in REVIEWERS:
+            owner = REVIEWERS[0]
+        jobs[key] = {
+            "owner": owner,
+            "goal": item["text"],
+            "file": default_file,
+            "check": list(check_cmd),
+            "timeout": timeout,
+        }
+    return {"base": goal["commit"], "jobs": jobs}
+
+
+def format_status(goal):
+    lines = [
+        f"Mission: {goal['thread']} ({goal['status']})",
+        f"Project: {goal['project']}",
+        f"Commit:  {goal.get('commit', '')[:12]}  clean={goal['clean']}  live={goal['live']}",
+        f"Round:   {goal['round']}",
+        f"Prompt:  {goal['prompt']}",
+    ]
+    checks = goal.get("checks", {})
+    if checks:
+        summary = ", ".join(f"{k}={v}" for k, v in sorted(checks.items()))
+        lines.append(f"Checks:  {summary}")
+    else:
+        lines.append("Checks:  (none)")
+    recs = sorted(
+        a for a, r in goal.get("recommendations", {}).items() if not r.get("generated")
+    )
+    votes = sorted(goal.get("votes", {}).keys())
+    lines.append(
+        f"Reviews: {', '.join(recs) or '(none)'} | Votes: {', '.join(votes) or '(none)'}"
+    )
+    blockers = goal.get("blockers", [])
+    if blockers:
+        lines.append(f"Blockers ({len(blockers)}): {', '.join(blockers)}")
+    lines.append("Items:")
+    for key, item in goal.get("items", {}).items():
+        state = (
+            "resolved"
+            if item.get("resolution")
+            else item.get("work", {}).get("status", "open")
+        )
+        issue = f" [{item['issue']}]" if item.get("issue") else ""
+        lines.append(
+            f"  - {key} ({item.get('kind', 'item')}, owner={item.get('owner', 'team')}, {state}){issue}: {item['text']}"
+        )
+    return "\n".join(lines)
+
+
+def format_list(rows):
+    if not rows:
+        return "No local missions registered."
+    lines = []
+    for row in rows:
+        lines.append(
+            f"{row['thread']}  status={row['status']}  open={row['open']}/{row['total_items']}  "
+            f"votes={row['approvals']}/3  clean={row['clean']}  live={row['live']}  "
+            f"commit={row['commit']}  project={row['project']}"
+        )
+    return "\n".join(lines)
+
+
+def main(argv=None, *, root=STATE):
+    parser = argparse.ArgumentParser(
+        prog="ayllu goal",
+        description="Register missions, add roadmap features, inspect status and export execute plans.",
+    )
+    sub = parser.add_subparsers(dest="action", required=True)
+
+    p_create = sub.add_parser(
+        "create", help="Register a new local mission for a repository"
+    )
+    p_create.add_argument(
+        "--repo", type=Path, required=True, help="Path to the target Git checkout"
+    )
+    p_create.add_argument("--thread", required=True, help="Lowercase thread identifier")
+    p_create.add_argument(
+        "--room", default="kafka-demo", help="Kafka room name (default: kafka-demo)"
+    )
+    p_create.add_argument("--prompt", required=True, help="Mission objective statement")
+    p_create.add_argument(
+        "--criterion",
+        action="append",
+        required=True,
+        dest="criteria",
+        help="Acceptance criterion (repeat for multiple criteria)",
+    )
+    p_create.add_argument("--json", action="store_true", help="Output JSON")
+
+    p_add = sub.add_parser(
+        "add-feature", help="Register a roadmap feature (idea-*) in a mission"
+    )
+    p_add.add_argument("--thread", required=True, help="Mission thread identifier")
+    p_add.add_argument(
+        "--room", default="kafka-demo", help="Kafka room name (default: kafka-demo)"
+    )
+    p_add.add_argument(
+        "--text", required=True, help="Feature description (1–400 chars)"
+    )
+    p_add.add_argument(
+        "--owner",
+        default="team",
+        choices=(*REVIEWERS, "team", "all"),
+        help="Initial owner role (default: team)",
+    )
+    p_add.add_argument(
+        "--id", default="", dest="key", help="Optional slug (prefixed with idea-)"
+    )
+    p_add.add_argument(
+        "--issue", default="", help="Optional issue reference (e.g. #12 or URL)"
+    )
+    p_add.add_argument(
+        "--reason", default="Feature registered via CLI", help="Audit reason"
+    )
+    p_add.add_argument("--json", action="store_true", help="Output JSON")
+
+    p_status = sub.add_parser(
+        "status", help="Show mission status, blockers and roadmap items"
+    )
+    p_status.add_argument("--thread", required=True, help="Mission thread identifier")
+    p_status.add_argument(
+        "--room", default="kafka-demo", help="Kafka room name (default: kafka-demo)"
+    )
+    p_status.add_argument("--json", action="store_true", help="Output JSON")
+
+    p_list = sub.add_parser("list", help="List all locally registered missions")
+    p_list.add_argument("--json", action="store_true", help="Output JSON")
+
+    p_plan = sub.add_parser(
+        "export-plan",
+        help="Generate an `ayllu execute` JSON plan template from open roadmap features",
+    )
+    p_plan.add_argument("--thread", required=True, help="Mission thread identifier")
+    p_plan.add_argument(
+        "--room", default="kafka-demo", help="Kafka room name (default: kafka-demo)"
+    )
+    p_plan.add_argument(
+        "--file",
+        default="README.md",
+        dest="default_file",
+        help="Default relative target file",
+    )
+    p_plan.add_argument(
+        "--timeout", type=int, default=120, help="Per-job timeout in seconds (1–600)"
+    )
+    p_plan.add_argument(
+        "--out", type=Path, help="Write plan JSON to this path instead of stdout"
+    )
+
+    for action in ("report", "sync-issues"):
+        p = sub.add_parser(action)
+        p.add_argument("--thread", required=True)
+        p.add_argument("--room", default="kafka-demo")
+        if action == "report":
+            p.add_argument("--format", choices=["md", "json"], default="md")
+        else:
+            p.add_argument("--label")
+            p.add_argument(
+                "--summary",
+                action="store_true",
+                help="Print accepted references without posting",
+            )
+    args = parser.parse_args(argv)
+
+    try:
+        if args.action == "list":
+            rows = list_goals(root=root)
+            print(json.dumps(rows, indent=2) if args.json else format_list(rows))
+            return 0
+
+        store = Goals(args.room, args.thread, root=root)
+        if args.action == "report":
+            with store.transaction() as g:
+                data = report(g)
+            print(
+                markdown(data)
+                if args.format == "md"
+                else json.dumps(data, sort_keys=True, indent=2)
+            )
+            return 0
+        if args.action == "sync-issues":
+            with store.transaction() as g:
+                project = g["project"]
+                goal_id = g["id"]
+            rows = fetch_issues(project, args.label)
+            with store.transaction() as g:
+                if goal_id != g["id"] or project != g["project"]:
+                    raise ValueError("Mission changed during import")
+                result = {"added": import_issues(g, rows)}
+                if args.summary:
+                    result["summary"] = accepted_summary(g)
+            print(json.dumps(result))
+            return 0
+        if args.action == "create":
+            repo = Path(git(args.repo, "rev-parse", "--show-toplevel")).resolve()
+            initial = create(repo, args.thread, args.prompt, args.criteria)
+            with store.transaction(initial) as g:
+                snapshot = view(g)
+            print(
+                json.dumps(snapshot, indent=2) if args.json else format_status(snapshot)
+            )
+            return 0
+
+        if args.action == "add-feature":
+            with store.transaction() as g:
+                item = add_feature(
+                    g,
+                    "chair",
+                    args.text,
+                    owner=args.owner,
+                    key=args.key,
+                    reason=args.reason,
+                    issue=args.issue,
+                )
+                snapshot = view(g)
+            if args.json:
+                print(json.dumps({"item": item, "goal": snapshot}, indent=2))
+            else:
+                print(f"Registered {item} in {args.thread} (owner={args.owner})")
+            return 0
+
+        if args.action == "status":
+            with store.transaction() as g:
+                snapshot = view(g)
+            print(
+                json.dumps(snapshot, indent=2) if args.json else format_status(snapshot)
+            )
+            return 0
+
+        if args.action == "export-plan":
+            with store.transaction() as g:
+                snapshot = view(g)
+            plan = build_plan(
+                snapshot, default_file=args.default_file, timeout=args.timeout
+            )
+            validate(plan)
+            text = json.dumps(plan, indent=2)
+            if args.out:
+                args.out.write_text(text + "\n")
+                print(f"Wrote {len(plan['jobs'])} job(s) to {args.out}")
+            else:
+                print(text)
+            return 0
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
