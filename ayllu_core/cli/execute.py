@@ -16,6 +16,7 @@ from ayllu_core.collaboration.workspace import changes, git, open_team
 from ayllu_core.coordination.assignments import transition
 from ayllu_core.coordination.goal_worker import capacity, route_task
 from ayllu_core.coordination.goals import REVIEWERS, Goals, digest, log
+from ayllu_core.coordination.pulse import TTL
 from ayllu_core.runtime.team import infer
 from ayllu_core.runtime.workers import AGY_MODEL, invoke
 
@@ -68,7 +69,16 @@ def generate(route, prompt):
 
 
 def run_job(
-    store, repo, base, key, job, *, local=False, advanced=False, provider=generate
+    store,
+    repo,
+    base,
+    key,
+    job,
+    *,
+    local=False,
+    advanced=False,
+    provider=generate,
+    stalled_only=False,
 ):
     run_id = digest([base, key, job])
     with store.transaction() as g:
@@ -92,6 +102,29 @@ def run_job(
             raise ValueError("Plan owner differs from roadmap")
         revision = g["revision"]
         route = route_task(job["goal"], owner, local, advanced=advanced)
+        if stalled_only:
+            state = g.get("coordination", {})
+            handoff = state.get("handoffs", {}).get(owner, {})
+            now = time.time()
+            peer = state.get("peers", {}).get(owner, {})
+            if (
+                route["agent"] != "local"
+                or issue["owner"] != owner
+                or not 0 <= now - state.get("checked", 0) < 600
+                or handoff.get("action") != "progress"
+                or handoff.get("item") != key
+                or handoff.get("round") != g["round"]
+                or "ack" in handoff
+                or now - handoff.get("since", now) < TTL
+                or now - peer.get("at", 0) < TTL
+                or peer.get("due", 0) > now
+                or owner in g["errors"]
+            ):
+                return "waiting"
+            route["reason"] = (
+                f"Unanswered progress request #{handoff['cursor']} · local draft only"
+            )
+            log(g, "local", "escalation", key, route["reason"])
         if route["agent"] == "gemini" and os.getenv("AYLLU_GOOGLE_CLI") == "agy":
             route["model"] = AGY_MODEL
         if issue["owner"] not in ("team", "all") and route["agent"] == "local":
@@ -188,6 +221,11 @@ def main():
     parser.add_argument("--thread", required=True)
     parser.add_argument("--room", default="kafka-demo")
     parser.add_argument("--plan", required=True, type=Path)
+    parser.add_argument(
+        "--stalled-only",
+        action="store_true",
+        help="Offer overdue operational jobs only to available local Qwen",
+    )
     parser.add_argument("--watch", action="store_true")
     parser.add_argument("--advanced", action="store_true")
     args = parser.parse_args()
@@ -202,7 +240,14 @@ def main():
         local = capacity()
         for key, job in plan["jobs"].items():
             status = run_job(
-                store, repo, plan["base"], key, job, local=local, advanced=args.advanced
+                store,
+                repo,
+                plan["base"],
+                key,
+                job,
+                local=local,
+                advanced=args.advanced,
+                stalled_only=args.stalled_only,
             )
             print(key, status, flush=True)
         if not args.watch:

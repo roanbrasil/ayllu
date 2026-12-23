@@ -18,6 +18,10 @@ summary{cursor:pointer;font-weight:650;color:#543bcc}
 input,select{font:inherit;width:100%;margin:5px 0 14px;padding:9px;border:1px solid #b9c3d7;border-radius:8px}
 #feature label{flex:1;min-width:130px}
 .secondary{background:#ece8ff;color:#4b3aa8;padding:6px 12px}
+.flow{border-left:2px solid #dedaf7;padding-left:18px;margin:14px 0 0 6px;max-height:320px;overflow:auto}
+.flow>div{position:relative;padding:9px 0;border-bottom:1px solid #edf0f6}
+.flow b{font-size:14px}.flow time{float:right;color:#566787;font-size:12px}
+.flow span{display:inline-block;font-size:12px;background:#eeecff;color:#4a389d;padding:2px 8px;border-radius:12px;margin-left:8px}
 </style>
 <nav><a id="back" href="/activity"><img src="/logo" alt="">Ayllu / Mission Control</a><small id="sync" role="status">Connecting…</small></nav>
 <h1>Release review</h1><small id="project"></small>
@@ -41,7 +45,7 @@ function add(root,tag,text='',cls=''){const e=document.createElement(tag);e.clas
 function block(name){const el=add($('review'),'section');add(el,'h2',name);return el}
 let last='',waiting=false
 function draw(g){
- const root=$('review');root.replaceChildren()
+ const root=$('review'),offset=root.querySelector('.flow')?.scrollTop||0;root.replaceChildren()
  const goal=block('Shared goal')
  if(g.coordination&&Date.now()/1000-g.coordination.checked>600)add(goal,'small','Stale coordinator data · Check watch-mission before relying on these estimates','warn')
  add(goal,'p',g.prompt)
@@ -77,6 +81,29 @@ function draw(g){
  const hints={PolicyBlocked:'Check filesystem permissions and CLI policy in the Guardian environment.',AuthenticationRequired:'Check the provider login and API key settings used by the Guardian.'}
  add(card,'small',g.errors[a]+' · '+(hints[g.errors[a]]||'Check CLI access.')+' No vote recorded.')
  }
+ }
+ if(g.coordination){
+ const c=g.coordination, now=Date.now()/1000
+ const box=block('Coordination activity')
+ const events=new Map((c.timeline||[]).map(e=>[e.cursor,e]))
+ const requests=new Map()
+ for(const [target,h] of Object.entries(c.handoffs||{})){
+ requests.set(h.cursor,h)
+ events.set(h.cursor,{...h,target})
+ }
+ const open=[...requests.values()].filter(h=>!h.ack)
+ add(box,'small',open.length+' awaiting confirmation · '+open.filter(h=>now-h.at>=900).length+' overdue · Updated '+new Date(c.checked*1000).toLocaleTimeString())
+ const feed=add(box,'div','','flow')
+ for(const e of [...events.values()].sort((a,b)=>b.cursor-a.cursor).slice(0,40)){
+ const line=add(feed,'div'), req=requests.get(e.cursor)
+ add(line,'time',Math.max(0,Math.floor((now-e.at)/60))+'m ago')
+ add(line,'b',(e.sender==='local'?'Qwen':e.sender)+' → '+e.target)
+ add(line,'span',e.action)
+ const next=req?(req.ack?'Confirmed by #'+req.ack:(now-e.at>=900?'Overdue · ':'')+'Awaiting ack='+e.cursor):e.ack?'Confirmed #'+e.ack:e.action==='waiting'?'Reply requested':e.action==='blocked'?'Review dependency':'Heartbeat'
+ add(line,'small','#'+e.cursor+' · '+next,req&&!req.ack&&now-e.at>=900?'warn':'')
+ }
+ feed.scrollTop=offset
+ if(!events.size)add(feed,'small','Waiting for the first coordination event.')
  }
  const checks=block('Validation')
  if(!Object.keys(g.checks).length)add(checks,'p','Start ayllu loop for this room, thread and checkout.')

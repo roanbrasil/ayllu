@@ -154,3 +154,24 @@ class PulseTests(unittest.TestCase):
         self.signal("[heartbeat] working eta=1441m")
         self.assertFalse(requests(self.g, self.state, 3299))
         self.assertEqual(requests(self.g, self.state, 3300)["codex"][0], "estimate")
+
+    def test_metadata_only_activity(self):
+        for _ in range(51):
+            self.signal("[heartbeat] working private detail")
+        self.assertEqual(len(self.state["timeline"]), 40)
+        self.assertNotIn("private", str(self.state))
+
+    def test_bound_progress_reminders(self):
+        self.state["handoffs"] = {
+            "codex": {
+                "item": "idea-a",
+                "round": self.g["round"],
+                "count": 2,
+                "cursor": 1,
+                "at": 100,
+                "action": "progress",
+            }
+        }
+        self.assertFalse(requests(self.g, self.state, 3000))
+        self.signal("[heartbeat] idle")
+        self.assertIn("codex", requests(self.g, self.state, 3001))

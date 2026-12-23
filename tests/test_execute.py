@@ -138,3 +138,30 @@ class ExecuteTests(unittest.TestCase):
             validate(plan)
         with self.assertRaises(ValueError):
             run_job(self.store, self.repo, "other", "idea-a", self.job)
+
+    def test_stalled_only(self):
+        now = time.time()
+        with self.store.transaction() as g:
+            g["coordination"] = {
+                "checked": now,
+                "handoffs": {
+                    "codex": {
+                        "action": "progress",
+                        "item": "idea-a",
+                        "round": g["round"],
+                        "since": now - 1000,
+                        "cursor": 123,
+                    }
+                },
+            }
+        self.assertEqual(self.execute(stalled_only=True, local=False), "waiting")
+        with self.store.transaction() as g:
+            g["coordination"]["handoffs"]["codex"]["ack"] = 124
+        self.assertEqual(self.execute(stalled_only=True, local=True), "waiting")
+        with self.store.transaction() as g:
+            del g["coordination"]["handoffs"]["codex"]["ack"]
+        self.assertEqual(self.execute(stalled_only=True, local=True), "draft")
+        with self.store.transaction() as g:
+            work = g["items"]["idea-a"]["work"]
+            self.assertEqual((work["agent"], work["validator"]), ("local", "codex"))
+            self.assertFalse(g["votes"])
