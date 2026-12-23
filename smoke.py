@@ -3,7 +3,7 @@ import asyncio, sys, uuid, json
 from contextlib import AsyncExitStack
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from team import ROOT, route
+from ayllu_core.runtime.team import ROOT, route
 
 async def run(backend, engine):
     room="check-"+uuid.uuid4().hex[:8]

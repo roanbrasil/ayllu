@@ -6,8 +6,8 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from market import run
-from team import Team
+from ayllu_core.coordination.market import run
+from ayllu_core.runtime.team import Team
 
 sources = [
     "function reached(value, limit) { return value > limit; }",

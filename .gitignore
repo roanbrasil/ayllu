@@ -4,8 +4,9 @@ __pycache__/
 *.log
 .env
 .sinew
-sinew/target/
+adapters/sinew/target/
 .state/
 .codex/
 .gemini/
 .mcp.json
+protocol/aap/target/

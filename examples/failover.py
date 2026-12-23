@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cluster import Cluster, init
+from ayllu_core.coordination.cluster import Cluster, init
 
 
 def wait(check, seconds=65):

@@ -4,3 +4,6 @@
 !requirements.txt
 !examples
 !examples/**
+!ayllu_core/
+!ayllu_core/**
+**/__pycache__

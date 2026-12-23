@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 
-from cluster import TTL
+from ayllu_core.coordination.cluster import TTL
 
 
 def main():

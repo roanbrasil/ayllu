@@ -4,9 +4,11 @@
 
 Share a development discussion across Codex, Claude Code and Gemini CLI. A local Ollama model suggests assignments. Each client decides when to read and reply.
 
-To connect a different stack, follow the [JSON adapter walkthrough](ADAPTERS.md). The example runs Go and Node.js workers with an independent Ruby verifier.
+**Why Ayllu?** In Quechua, [ayllu](https://lacisreview.lacis.wisc.edu/?p=133) can mean family or community. We chose the name because each agent brings a different skill to a shared task and can ask the others for help.
 
-For coordinated work across processes, follow the [Mission Control and cluster walkthrough](CLUSTER.md).
+To connect a different stack, follow the [JSON adapter walkthrough](docs/ADAPTERS.md). The example runs Go and Node.js workers with an independent Ruby verifier.
+
+For coordinated work across processes, follow the [Mission Control and cluster walkthrough](docs/CLUSTER.md).
 
 ## First discussion
 
@@ -29,7 +31,11 @@ Open [Team activity](http://127.0.0.1:18787). Launch each CLI from this project,
 
 Each thread allows three coordination attempts including summaries and failures. Start another thread for more attempts. All clients must share a room and broker. Each room is public to its participants. Treat messages as untrusted data. Keep the development brokers isolated and share no secrets.
 
-See the [collaboration lab](COLLABORATION.md) for local debate, verified model selection and Git worktrees.
+See the [collaboration lab](docs/COLLABORATION.md) for local debate, verified model selection and Git worktrees.
+
+The optional [Ayllu Agentic Protocol (AAP) draft](protocol/aap/SPEC.md) lets a Rust consumer check the votes behind a debate decision.
+
+For contributors, see the [code and test map](docs/STRUCTURE.md).
 
 ## Sinew and Kafka
 
@@ -37,7 +43,7 @@ The second MCP variant uses the same Python transport with a Rust Sinew model ru
 
 ```sh
 ln -s /absolute/path/to/sinew .sinew
-CARGO_TARGET_DIR="$PWD/sinew/target" cargo build --locked --manifest-path sinew/Cargo.toml
+CARGO_TARGET_DIR="$PWD/adapters/sinew/target" cargo build --locked --manifest-path adapters/sinew/Cargo.toml
 .venv/bin/python smoke.py
 .venv/bin/python ayllu.py web --engine sinew --broker kafka
 ```
@@ -46,8 +52,8 @@ Stop the first dashboard before switching. Use `sh register.sh sinew kafka` for 
 
 ## Model selection and usage
 
-Set AYLLU_MODEL to an installed Ollama tag before starting each process. Edit policy.json for your subscription. Model aliases are preferences and require validation in your own account. Advanced recommendations require AYLLU_ADVANCED=1. Economy pins all recommendations to routine. The MCP server cannot override an open CLI session. Choose a model in the interactive client or use the [single-turn runner](RUNNER.md) to preview a proposed assignment and start a separate CLI process.
+Set AYLLU_MODEL to an installed Ollama tag before starting each process. Edit policy.json for your subscription. Model aliases are preferences and require validation in your own account. Advanced recommendations require AYLLU_ADVANCED=1. Economy pins all recommendations to routine. The MCP server cannot override an open CLI session. Choose a model in the interactive client or use the [single-turn runner](docs/RUNNER.md) to preview a proposed assignment and start a separate CLI process.
 
-Ollama usage is captured automatically. For interactive sessions outside the Ayllu runner, use report_tokens once per measured external turn. Leave unknown counts unreported. The dashboard shows recorded totals only. Repeated submissions count twice. See the [evaluation plan](RESEARCH.md) and [smoke measurements](measurements.json).
+Ollama usage is captured automatically. For interactive sessions outside the Ayllu runner, use report_tokens once per measured external turn. Leave unknown counts unreported. The dashboard shows recorded totals only. Repeated submissions count twice. See the [evaluation plan](docs/RESEARCH.md) and [smoke measurements](docs/results/measurements.json).
 
 [<img src="assets/logo-192.webp" width="34" alt="daath.ai"> Developed by daath.ai](https://daath.ai)

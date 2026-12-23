@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from team import Team
+from ayllu_core.runtime.team import Team
 
 
 def check(backend):
