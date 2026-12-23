@@ -20,7 +20,10 @@ class Interventions(unittest.TestCase):
         self.assertEqual(
             list(actions(self.g, 1100, None, False)), ["cycle-claude-codex-gemini"]
         )
-        self.assertFalse(actions(self.g, 1900, None, False))
+        self.assertEqual(
+            set(actions(self.g, 1900, None, False)),
+            {"silent-codex", "silent-gemini", "silent-claude"},
+        )
 
     def test_silence_and_deferred_eta(self):
         self.g["coordination"]["handoffs"] = {
@@ -28,7 +31,7 @@ class Interventions(unittest.TestCase):
         }
         self.assertIn("silent-codex", actions(self.g, 2000, None, False))
         self.peers["codex"] = {"at": 1000, "due": 2500, "mode": "working"}
-        self.assertFalse(actions(self.g, 2000, None, True))
+        self.assertIn("silent-codex", actions(self.g, 2000, None, True))
 
     def test_dispatch_once_and_preserve_votes(self):
         store = Mock(thread="lab")

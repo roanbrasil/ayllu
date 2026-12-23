@@ -14,6 +14,7 @@ from ayllu_core.runtime.team import MODEL
 
 TTL = 900
 COOLDOWN = 1800
+REMIND_AFTER = 660
 
 
 def ingest(state, rows, thread, now):
@@ -66,6 +67,7 @@ def ingest(state, rows, thread, now):
                         peer["started"] = stamp
                         break
         state["peers"][sender] = peer
+        state.get("presence_alerts", {}).pop(sender, None)
         timeline = state.setdefault("timeline", [])
         timeline.append(
             {
@@ -226,6 +228,31 @@ def requests(g, state, now):
     }
 
 
+def monitored_requests(g, state, now):
+    pending = requests(g, state, now)
+    if view(g)["status"] == "production_ready":
+        return {}
+    for agent in REVIEWERS:
+        peer = state["peers"].get(agent)
+        if not peer or peer["mode"] == "idle":
+            continue
+        age = now - peer["at"]
+        if age < REMIND_AFTER:
+            continue
+        stage = "reconnect" if age >= TTL else "renew"
+        # These alerts never replace a work request or acknowledge it.
+        alert = state.get("presence_alerts", {}).get(agent, {})
+        if alert.get("signal") == peer["at"] and alert.get("stage") == stage:
+            if stage == "reconnect" and pending.get(agent, ("",))[0] in (
+                "estimate",
+                "overdue",
+            ):
+                pending.pop(agent)
+            continue
+        pending[agent] = (stage, agent)
+    return pending
+
+
 def prioritize(g, pending):
     host = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")
     url = urlsplit(host)
@@ -284,11 +311,19 @@ def prioritize(g, pending):
 def coordinate(store, team, choose=prioritize):
     try:
         coordinate_once(store, team, choose)
-    finally:
+    except Exception as exc:
+        with store.transaction() as current:
+            current["coordination_error"] = {
+                "at": time.time(),
+                "type": type(exc).__name__,
+            }
+        raise
+    else:
         path = store.path.with_suffix(".pulse")
         if path.exists():
             state = json.loads(path.read_text())
             with store.transaction() as current:
+                current.pop("coordination_error", None)
                 current["coordination"] = {**state, "checked": time.time(), "ttl": TTL}
 
 
@@ -318,7 +353,7 @@ def coordinate_once(store, team, choose):
         save()
         if len(rows) < 100:
             break
-    pending = requests(g, state, time.time())
+    pending = monitored_requests(g, state, time.time())
     if not pending:
         return
     try:
@@ -334,9 +369,37 @@ def coordinate_once(store, team, choose):
     with store.transaction() as fresh:
         if fresh["signature"] != g["signature"] or fresh["round"] != g["round"]:
             return
-        pending = requests(fresh, state, time.time())
+        pending = monitored_requests(fresh, state, time.time())
     for agent in sorted(pending, key=lambda a: a != decision["first"]):
         action, item = pending[agent]
+        if action in ("renew", "reconnect"):
+            text = (
+                "Your last heartbeat expired."
+                if action == "reconnect"
+                else "Your heartbeat is due for renewal."
+            )
+            msg = f"[presence] {text} Read inbox and goal_status, then report your actual mode via mission_heartbeat or discuss. Confirm outstanding work requests separately. Do not acknowledge this reminder."
+            event = team.bus.send(sender, msg, "message", store.thread, agent)
+            state.setdefault("presence_alerts", {})[agent] = {
+                "signal": state["peers"][agent]["at"],
+                "stage": action,
+                "cursor": event["cursor"],
+                "at": time.time(),
+            }
+            timeline = state.setdefault("timeline", [])
+            timeline.append(
+                {
+                    "cursor": event["cursor"],
+                    "at": time.time(),
+                    "sender": sender,
+                    "target": agent,
+                    "action": action,
+                }
+            )
+            del timeline[:-40]
+            save()
+            print("Presence", sender, agent, action, event["cursor"], flush=True)
+            continue
         task = {
             "estimate": "Please report progress and your estimated minutes to completion",
             "overdue": "Your ETA has passed. How is it going? Report completion, blockers or a revised ETA",

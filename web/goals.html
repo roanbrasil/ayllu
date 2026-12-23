@@ -47,6 +47,7 @@ let last='',waiting=false
 function draw(g){
  const root=$('review'),offset=root.querySelector('.flow')?.scrollTop||0;root.replaceChildren()
  const goal=block('Shared goal')
+ if(g.coordination_error)add(goal,'small','Coordinator poll failed · '+g.coordination_error.type+' · Check Kafka and the watcher','warn')
  if(g.coordination&&Date.now()/1000-g.coordination.checked>600)add(goal,'small','Stale coordinator data · Check watch-mission before relying on these estimates','warn')
  add(goal,'p',g.prompt)
  const bar=add(goal,'div','','row')
@@ -84,6 +85,8 @@ function draw(g){
  add(head,'b',g.votes[a]?'Approved':g.errors[a]?'Unavailable':g.recommendations[a]?.generated?'Automated suggestion':g.recommendations[a]?'Reviewed':'Waiting',g.votes[a]?'pass':g.errors[a]?'warn':'')
  const pulse=g.coordination?.peers?.[a],sent=g.coordination?.sent?.[a]
  if(g.coordination){
+ const alert=g.coordination.presence_alerts?.[a]
+ if(alert)add(card,'small',(alert.stage==='renew'?'Renewal requested':'Reconnect requested')+' · #'+alert.cursor,'warn')
  const current=pulse&&Date.now()/1000-pulse.at<g.coordination.ttl
  add(card,'small',pulse?(current?pulse.mode+(pulse.target?' → '+pulse.target:''):'Heartbeat expired')+' · '+new Date(pulse.at*1000).toLocaleTimeString():'No heartbeat received',current?'pass':'warn')
  const h=g.coordination.handoffs?.[a], now=Date.now()/1000
@@ -119,7 +122,7 @@ function draw(g){
  add(line,'time',Math.max(0,Math.floor((now-e.at)/60))+'m ago')
  add(line,'b',(e.sender==='local'?'Qwen':e.sender)+' → '+e.target)
  add(line,'span',e.action)
- const next=req?(req.ack?'Confirmed by #'+req.ack:(now-e.at>=900?'Overdue · ':'')+'Awaiting ack='+e.cursor):e.ack?'Confirmed #'+e.ack:e.action==='waiting'?'Reply requested':e.action==='blocked'?'Review dependency':'Heartbeat'
+ const next=req?(req.ack?'Confirmed by #'+req.ack:(now-e.at>=900?'Overdue · ':'')+'Awaiting ack='+e.cursor):e.ack?'Confirmed #'+e.ack:['renew','reconnect'].includes(e.action)?'Presence check':e.action==='waiting'?'Reply requested':e.action==='blocked'?'Review dependency':'Heartbeat'
  add(line,'small','#'+e.cursor+' · '+next,req&&!req.ack&&now-e.at>=900?'warn':'')
  }
  feed.scrollTop=offset

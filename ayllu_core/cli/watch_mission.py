@@ -270,7 +270,7 @@ def main():
                     raise
             if args.once:
                 return
-            time.sleep(300)
+            time.sleep(60 if args.qwen else 300)
 
 
 if __name__ == "__main__":

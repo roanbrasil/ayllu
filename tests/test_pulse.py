@@ -184,3 +184,57 @@ class PulseTests(unittest.TestCase):
         )
         self.signal("[heartbeat] waiting codex,gemini", "gemini")
         self.assertEqual(self.state["peers"]["gemini"]["target"], "codex,claude")
+
+    def test_presence_does_not_extend_eta_or_replace_request(self):
+        import json
+        from unittest.mock import patch
+
+        self.signal("[heartbeat] working eta=60m")
+        self.state.update(
+            heartbeat_version=2, handoffs={"codex": {"cursor": 1, "ack": 2, "at": 3000}}
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Mock(path=Path(tmp) / "state.json", room="demo", thread="lab")
+            store.transaction.side_effect = lambda: nullcontext(self.g)
+            path = store.path.with_suffix(".pulse")
+            path.write_text(json.dumps(self.state))
+            team = Mock()
+            team.bus.read.return_value = []
+            team.bus.send.side_effect = [{"cursor": 3}, {"cursor": 4}]
+            for stamp in (3660, 3720, 3900, 3960):
+                with patch(
+                    "ayllu_core.coordination.pulse.time.time", return_value=stamp
+                ):
+                    coordinate(store, team, Mock(side_effect=ValueError))
+            result = json.loads(path.read_text())
+            self.assertEqual(team.bus.send.call_count, 2)
+            self.assertEqual(result["handoffs"], self.state["handoffs"])
+            self.assertEqual(result["peers"], self.state["peers"])
+            self.assertEqual(result["presence_alerts"]["codex"]["stage"], "reconnect")
+            ingest(
+                result,
+                [
+                    {
+                        "cursor": 5,
+                        "agent": "codex",
+                        "kind": "message",
+                        "thread": "lab",
+                        "timestamp": 3961,
+                        "text": "[heartbeat] working",
+                    }
+                ],
+                "lab",
+                3961,
+            )
+            self.assertEqual(result["presence_alerts"], {})
+
+    def test_connection_loss_visible(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Mock(path=Path(tmp) / "state.json", room="demo", thread="lab")
+            store.transaction.side_effect = lambda: nullcontext(self.g)
+            team = Mock()
+            team.bus.read.side_effect = ConnectionError("private detail")
+            with self.assertRaises(ConnectionError):
+                coordinate(store, team)
+            self.assertEqual(self.g["coordination_error"]["type"], "ConnectionError")
+            self.assertNotIn("private detail", str(self.g))
