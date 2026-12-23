@@ -10,7 +10,7 @@ from pathlib import Path
 from ayllu_core.cli.loop import fingerprint
 from ayllu_core.collaboration.listener import valid_thread
 from ayllu_core.coordination.goals import REVIEWERS, digest, loop_path, view
-from ayllu_core.coordination.pulse import TTL
+from ayllu_core.coordination.pulse import TTL, followup
 from ayllu_core.runtime.team import STATE
 
 
@@ -56,20 +56,39 @@ def report(g, health, pulse, services, now):
                 heartbeat["mode"] if 0 <= now - heartbeat["at"] < TTL else "expired"
             )
         waiting = bool(sent and (not heartbeat or heartbeat["at"] < sent))
+        handoff = pulse.get("handoffs", {}).get(role)
+        if handoff:
+            waiting = "ack" not in handoff
+            handoff = {
+                **handoff,
+                "status": "acknowledged"
+                if not waiting
+                else "overdue"
+                if now - handoff["at"] >= TTL
+                else "pending",
+            }
         peers[role] = {
+            "handoff": handoff,
+            "eta_epoch": (heartbeat or {}).get("due"),
+            "followup": followup(heartbeat or {}, now),
             "heartbeat": status,
             "awaiting_signal": waiting,
             "error": g["errors"].get(role),
         }
-        if waiting and now - sent >= TTL:
+        if waiting and sent and now - sent >= TTL:
             notes.append(
                 f"{role} has not acknowledged the request. Check session approval and inbox access."
             )
         if status in ("waiting", "blocked") and heartbeat["target"]:
             notes.append(f"{role} needs a reply from {heartbeat['target']}.")
         if role in g["errors"]:
+            reason = {
+                "AuthenticationRequired": "Restore CLI login",
+                "PolicyBlocked": "Check MCP permissions in the affected session",
+                "FileNotFoundError": "Check the Guardian PATH",
+            }.get(g["errors"][role], "Inspect the reviewer log")
             notes.append(
-                f"Check {role} CLI access in the Guardian environment before resuming."
+                f"{role}: {reason}. Verify a fresh heartbeat and retry the failed review."
             )
     return {
         "commit": g.get("commit"),

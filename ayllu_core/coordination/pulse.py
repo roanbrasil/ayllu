@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -47,7 +48,38 @@ def ingest(state, rows, thread, now):
             continue
         if stamp < state["peers"].get(sender, {}).get("at", 0):
             continue
-        state["peers"][sender] = {"mode": mode, "at": stamp, "target": target}
+        previous = state["peers"].get(sender, {})
+        peer = {"mode": mode, "at": stamp, "target": target}
+        if mode == "working":
+            peer["started"] = previous.get("started", stamp)
+            if "due" in previous:
+                peer["due"] = previous["due"]
+            # A plain heartbeat must never extend a promised deadline.
+            for token in parts[2:]:
+                if re.fullmatch(r"eta=[1-9][0-9]{0,3}m", token):
+                    minutes = int(token[4:-1])
+                    if minutes <= 1440:
+                        peer["due"] = stamp + minutes * 60
+                        peer["started"] = stamp
+                        break
+        state["peers"][sender] = peer
+        handoff = state.get("handoffs", {}).get(sender)
+        if (
+            handoff
+            and "ack" not in handoff
+            and row["cursor"] > handoff["cursor"]
+            and stamp >= handoff["at"]
+            and f"ack={handoff['cursor']}" in parts[2:]
+        ):
+            handoff["ack"] = row["cursor"]
+
+
+def followup(peer, now):
+    if peer.get("mode") != "working":
+        return None
+    if "due" in peer:
+        return "overdue" if now >= peer["due"] else None
+    return "estimate" if now - peer.get("started", peer["at"]) >= 300 else None
 
 
 def bottlenecks(g, now, threshold=1800):
@@ -145,10 +177,22 @@ def requests(g, state, now):
     for role, h in state["peers"].items():
         if now - h["at"] < TTL and h["mode"] in ("waiting", "blocked") and h["target"]:
             pending[h["target"]] = ("answer", role)
+    for role, peer in state["peers"].items():
+        action = followup(peer, now)
+        if action:
+            last = state.get("prompts", {}).get(role, {})
+            deadline = peer.get("due", peer.get("started", peer["at"]))
+            if last.get("deadline") != deadline or now - last["at"] >= COOLDOWN:
+                pending[role] = (action, role)
+            elif pending.get(role, ("",))[0] == "progress":
+                pending.pop(role)
+        elif peer.get("due", 0) > now and pending.get(role, ("",))[0] == "progress":
+            pending.pop(role)
     return {
         a: v
         for a, v in pending.items()
-        if now - state["sent"].get(a, -COOLDOWN) >= COOLDOWN
+        if v[0] in ("estimate", "overdue")
+        or now - state["sent"].get(a, -COOLDOWN) >= COOLDOWN
         or (v[0] == "answer" and now - state.get("answers", {}).get(a, -TTL) >= TTL)
     }
 
@@ -265,6 +309,8 @@ def coordinate_once(store, team, choose):
     for agent in sorted(pending, key=lambda a: a != decision["first"]):
         action, item = pending[agent]
         task = {
+            "estimate": "Please report progress and your estimated minutes to completion",
+            "overdue": "Your ETA has passed. How is it going? Report completion, blockers or a revised ETA",
             "answer": "Reply to the waiting peer",
             "review": "Independently inspect the draft",
             "progress": "Read the assignment and report progress or blockers",
@@ -275,9 +321,22 @@ def coordinate_once(store, team, choose):
             "handoff": "Coordinate dependencies before editing.",
             "evidence": "Report the test and result for this snapshot.",
         }[decision["focus"]]
-        msg = f"[coordination] {task} ({item}). HEAD {g['commit'][:12]}. {focus} Reply via discuss every 10 min while active: [heartbeat] working, [heartbeat] waiting <peer>, [heartbeat] blocked or [heartbeat] idle. Keep sensitive details private."
+        msg = f"[coordination] {task} ({item}). HEAD {g['commit'][:12]}. {focus} Reply via discuss every 10 min while active: [heartbeat] working eta=20m (replace 20 with your estimate), [heartbeat] waiting <peer>, [heartbeat] blocked or [heartbeat] idle. Append ack=<this message cursor> to acknowledge. Keep sensitive details private."
         event = team.bus.send(sender, msg, "message", store.thread, agent)
-        state["sent"][agent] = time.time()
+        sent = time.time()
+        state["sent"][agent] = sent
+        state.setdefault("handoffs", {})[agent] = {
+            "cursor": event["cursor"],
+            "at": event.get("timestamp", sent),
+            "sender": sender,
+            "action": action,
+        }
+        if action in ("estimate", "overdue"):
+            peer = state["peers"][agent]
+            state.setdefault("prompts", {})[agent] = {
+                "at": sent,
+                "deadline": peer.get("due", peer.get("started", peer["at"])),
+            }
         if action == "answer":
             state.setdefault("answers", {})[agent] = time.time()
         save()
