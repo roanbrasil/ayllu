@@ -61,3 +61,11 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--accent)}
 .monitor .node small{overflow-wrap:anywhere}
 .monitor #details dd{overflow-wrap:anywhere;min-width:0}
 #scene.paused .node span:after{animation:none}
+.pick small{flex:none;text-transform:capitalize}
+@media(max-width:580px){
+.activity .metric{padding:10px 8px}
+.activity .metric strong{font-size:clamp(15px,4.7vw,21px);font-variant-numeric:tabular-nums}
+.activity .metric label{font-size:11px}
+.monitor #scene .node{font-size:12px}
+#top .brand{font-size:20px}
+}
