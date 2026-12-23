@@ -23,6 +23,7 @@ class CommandLine(unittest.TestCase):
             "check",
             "sample",
             "listen",
+            "qwen",
             "connect",
             "fleet",
             "market",

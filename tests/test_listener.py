@@ -100,3 +100,30 @@ class Listener(unittest.TestCase):
     def test_turn_limit(self):
         self.assertEqual(self.play(turns=2)["status"], "turn_limit")
         self.assertEqual(self.model.call_count, 2)
+
+    def test_mixed_panel(self):
+        result = self.play(remote=["local", "agy", "local"])
+        self.assertEqual(result["status"], "needs_review")
+        self.assertEqual(
+            self.model.call_args_list[1].args[3], ("gemini", "gemini-4-neon-low")
+        )
+
+    def test_google_alias_cannot_duplicate(self):
+        with self.assertRaises(ValueError):
+            self.play(remote=["agy", "gemini", "local"])
+        self.model.assert_not_called()
+
+    def test_antigravity_usage(self):
+        from ayllu_core.runtime.workers import decode
+
+        result = {
+            "status": "SUCCESS",
+            "response": "review",
+            "usage": {"input_tokens": 12, "output_tokens": 8, "thinking_tokens": 3},
+        }
+        self.assertEqual(
+            decode("agy", json.dumps(result))[1], [("gemini-4-neon-low", 12, 8)]
+        )
+        result["status"] = "FAILED"
+        with self.assertRaises(ValueError):
+            decode("agy", json.dumps(result))

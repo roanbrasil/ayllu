@@ -75,3 +75,31 @@ class Engineering(unittest.TestCase):
         for path in report["paths"].values():
             self.assertFalse(git(path, "diff"))
         self.assertFalse(report["ready_for_review"])
+
+    def test_draft(self):
+        from unittest.mock import Mock
+
+        from ayllu_core.collaboration.draft import draft
+
+        team = Mock()
+        request = {"text": "increase", "thread": "test-edit"}
+        response = (
+            '{"old":"count = 1","new":"count = 2"}',
+            "local",
+            {"input_tokens": 30, "output_tokens": 8},
+        )
+        result = draft(
+            team,
+            request,
+            "increase by one",
+            4096,
+            self.repo,
+            "app.py",
+            propose=Mock(return_value=response),
+        )
+        self.assertEqual(result["status"], "draft_ready")
+        self.assertEqual(result["tokens"], 38)
+        self.assertEqual(
+            (Path(result["worktree"]) / "app.py").read_text(), "count = 2\n"
+        )
+        self.assertEqual((self.repo / "app.py").read_text(), "count = 1\n")
