@@ -209,6 +209,7 @@ function headline(e){
  const eta=t.match(/eta=(\d+)m/)
  return ({working:'Working'+(eta?' · '+eta[1]+' minutes estimated':''),waiting:'Waiting for '+(nameOf(part[2])||'a response'),blocked:'Needs help',idle:'Available'})[part[1]]||'Checked in'
  }
+ if(t.startsWith('[session]'))return 'MCP connection confirmed · task estimate unchanged'
  if(t.startsWith('[roadmap '))return 'Updated the work queue'
  if(t.startsWith('[presence]'))return t.includes('expired')?'Missed check-in · follow-up sent':'Check-in reminder'
  if(t.startsWith('[intervention]'))return t.includes('Candidate checkout')?'Release copy changed or unavailable. Check the selected commit.':t.includes('heartbeat expired')?'A reviewer missed a check-in.':'Coordinator requested attention'

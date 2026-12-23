@@ -149,7 +149,16 @@ def invoke(agent, model, prompt, timeout=90):
             p.communicate()
             raise TimeoutError("Worker timed out")
         if p.returncode:
-            diagnostic = (_err + out).lower()
+            diagnostic = "\n".join(
+                line
+                for line in (_err + "\n" + out).lower().splitlines()
+                if not line.lstrip().startswith("warning:")
+            )
+            if (
+                "read-only file system" in diagnostic
+                and "failed to initialize" in diagnostic
+            ):
+                raise PolicyBlocked("read_only_startup")
             if any(
                 x in diagnostic
                 for x in (

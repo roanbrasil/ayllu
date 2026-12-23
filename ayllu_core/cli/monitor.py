@@ -76,6 +76,7 @@ def explain(text):
     if tag.startswith("[reply="):
         return "Responded to an earlier question."
     return {
+        "[session]": "MCP responded. Presence renewed. The task ETA is unchanged.",
         "[request]": "Asked for a reply. Each recipient answers separately.",
         "[chat]": "Shared a short update with the selected peers.",
         "[reconnect]": "Requested a new signal. Delivery alone does not confirm recovery.",
@@ -95,6 +96,7 @@ def events(rows, thread):
         "[recovery]": "MCP connection check",
         "[chat]": "Conversation",
         "[request]": "Question",
+        "[session]": "Session renewal",
         "[heartbeat]": "Heartbeat",
         "[coordination]": "Assignment",
         "[presence]": "Presence check",
@@ -197,10 +199,15 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                     "responsibilities": responsibilities(g, role),
                     "mode": mode,
                     "at": peer.get("at"),
+                    "reported": peer.get("reported"),
                     "due": peer.get("due"),
                     "target": peer.get("target"),
                     "pending": None if "ack" in h else h.get("cursor"),
                     "error": bool(g["errors"].get(role)),
+                    "review_error": g["errors"].get(role)
+                    if g["errors"].get(role)
+                    in ("PolicyBlocked", "AuthenticationRequired", "FileNotFoundError")
+                    else None,
                 }
             return {
                 "plan": next_steps(g),

@@ -1,4 +1,4 @@
-"""Request one bounded MCP check-in per expired signal from opted-in clients."""
+"""Request bounded MCP check-ins per expired signal from opted-in clients."""
 
 import argparse
 import json
@@ -31,11 +31,25 @@ def reserve(g, role, now, *, manual=False):
         return False
     attempts = g.setdefault("reconnect", {})
     previous = attempts.get(role, {})
-    if (not manual and previous.get("signal") == at) or now - previous.get(
-        "at", -TTL
-    ) < (180 if manual else TTL):
+    same = previous.get("signal") == at
+    count = previous.get("count", 1) if same else 0
+    if manual:
+        delay = 180
+    elif same:
+        if count >= 3 or previous.get("status") not in (
+            "timeout",
+            "client_failed",
+            "delivery_unconfirmed",
+            "manual_intervention",
+            "launch_failed",
+        ):
+            return False
+        delay = 180 * 2 ** (count - 1)
+    else:
+        delay = TTL
+    if now - previous.get("at", -TTL) < delay:
         return False
-    attempts[role] = {"signal": at, "at": now, "status": "starting"}
+    attempts[role] = {"signal": at, "at": now, "status": "starting", "count": count + 1}
     return True
 
 
@@ -187,7 +201,7 @@ def finish(store, role, now, cursor):
                 for r in rows
             ):
                 status = "mcp_connected_resume_worker"
-        except (OSError, RuntimeError, TimeoutError):
+        except Exception:  # noqa: BLE001 - retain supervisor on broker failures
             status = "delivery_unconfirmed"
     with store.transaction() as g:
         attempt = g["reconnect"][role]
@@ -207,7 +221,12 @@ if __name__ == "__main__":
     if args.room != "kafka-demo":
         parser.error("This recovery profile uses the kafka-demo MCP configuration")
     while True:
-        tick(store, args.client)
+        try:
+            tick(store, args.client)
+        except Exception as exc:
+            if args.once:
+                raise
+            print("Recovery poll failed", type(exc).__name__, flush=True)
         if args.once:
             break
         time.sleep(60)

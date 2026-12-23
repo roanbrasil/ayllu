@@ -32,6 +32,20 @@ def ingest(state, rows, thread, now):
             continue
         observe(state, row, now)
         parts = str(row.get("text", "")).lower().split()
+        if len(parts) == 2 and parts[0] == "[session]":
+            old = state["peers"].get(sender, {})
+            stamp = row.get("timestamp")
+            if (
+                old.get("source")
+                and parts[1] == str(old["source"])
+                and old.get("mode") != "idle"
+                and type(stamp) in (float, int)
+                and 0 <= now - stamp < TTL
+                and 0 < stamp - old["at"] < TTL
+            ):
+                old["at"] = stamp
+                state.get("presence_alerts", {}).pop(sender, None)
+            continue
         if len(parts) < 2 or parts[0] != "[heartbeat]":
             continue
         mode = parts[1]
@@ -55,7 +69,13 @@ def ingest(state, rows, thread, now):
         if stamp < state["peers"].get(sender, {}).get("at", 0):
             continue
         previous = state["peers"].get(sender, {})
-        peer = {"mode": mode, "at": stamp, "target": target}
+        peer = {
+            "mode": mode,
+            "at": stamp,
+            "target": target,
+            "source": row["cursor"],
+            "reported": stamp,
+        }
         if mode == "working":
             peer["started"] = previous.get("started", stamp)
             if "due" in previous:
