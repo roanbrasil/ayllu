@@ -104,12 +104,14 @@ function inspect(){
  $('mode').textContent=offline?'Last known state':status.textContent;$('mode').style.color=offline?colors.unknown:colors[status.textContent]
  if(coord){
  field('Last poll',fmt(data.checked));field('Watcher',data.services.watch?'Running':'Stopped');field('Reviewer monitor',data.services.monitor?'Running':'Stopped')
+ if(data.plan){field('Next step',data.plan.next);field('Candidate',data.plan.candidate?.slice(0,12)||'Unknown');field('Operations',data.plan.tested?.slice(0,12)||'Unknown');for(const msg of data.plan.warnings)field('Check',msg)}
  for(const [pair,last] of Object.entries(data.channels||{})) field(pair,'#'+last.cursor+' · '+last.sender)
  for(const [id,q] of Object.entries(data.questions||{}).slice(-5)) field('Question #'+id,'Waiting for '+q.waiting.join(', '))
  $('hint').textContent='The watcher checks presence every minute. A running watcher does not guarantee model availability.'
  }else{
  field('Last heartbeat',fmt(a.at));field('Expires',a.at?fmt(a.at+data.ttl):'—');field('Expected finish',a.due&&a.due<now?'Overdue · '+fmt(a.due):fmt(a.due));field('Waiting for',a.target?a.target.split(',').map(t=>names[t]).join(', '):'—');field('Pending request',a.pending?'#'+a.pending:'—')
  if(a.recovery) field("Recovery",a.recovery.replaceAll("_"," "))
+ for(const [key,owner,action] of data.plan?.steps||[]) if(owner.split(' or ').includes(role))field(key,action)
  for(const h of a.responsibilities||[]) field(h.item, h.sender+' → '+h.reviewer+' · '+h.stage)
  $('hint').textContent=a.error?'Check reviewer login and permissions.':a.mode==='expired'?'Request a new signal. If the terminal is closed, reopen it and paste the resume prompt.':'A reconnect request sends a Kafka message. It cannot launch a closed terminal.'
  }
