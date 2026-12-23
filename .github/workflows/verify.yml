@@ -1,0 +1,33 @@
+name: Verify Ayllu
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AYLLU_EMBED: "off"
+      AYLLU_TEST_DB: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install Python dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt ruff==0.17.8
+          .venv/bin/python -m pip check
+          .venv/bin/ruff check ayllu_core tests
+      - name: Build the mesh and test the protocols
+        run: |
+          cargo build --locked --manifest-path adapters/p2p/Cargo.toml
+          cargo test --locked --manifest-path protocol/aap/Cargo.toml
+          cargo test --locked --manifest-path protocol/ai-native/Cargo.toml
+      - name: Run the application suite
+        run: |
+          sh scripts/cluster-db.sh
+          .venv/bin/python -m unittest discover
+          PYTHONPATH=. .venv/bin/python scripts/draft-demo.py
+          ./ayllu check --broker p2p

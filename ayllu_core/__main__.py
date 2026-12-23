@@ -9,6 +9,9 @@ from ayllu_core import __version__
 COMMANDS = {
     "check": "cli.check",
     "listen": "cli.listen",
+    "loop": "cli.loop",
+    "qwen": "cli.qwen",
+    "local": "cli.qwen",
     "sample": "cli.sample",
     "connect": "cli.connect",
     "mcp": "cli.server",
@@ -17,11 +20,14 @@ COMMANDS = {
     "debate": "cli.debate",
     "dispatch": "runtime.dispatch",
     "engineering": "collaboration.engineering",
+    "execute": "cli.execute",
     "workspace": "collaboration.workspace",
     "fleet": "coordination.fleet",
     "market": "coordination.market",
     "trial": "evaluation.trial",
     "smoke": "cli.smoke",
+    "guardian": "cli.guardian",
+    "watch-mission": "cli.watch_mission",
     "supervise": "cli.supervise",
 }
 

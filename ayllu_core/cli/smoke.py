@@ -1,9 +1,14 @@
 """Exercise three independent stdio clients and a real local model."""
 
-import asyncio, sys, uuid, json
+import asyncio
+import json
+import sys
+import uuid
 from contextlib import AsyncExitStack
+
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+
 from ayllu_core.runtime.team import route
 
 

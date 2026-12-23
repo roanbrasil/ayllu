@@ -7,8 +7,9 @@ import time
 from contextlib import closing
 
 from ayllu_core.collaboration.council import PEER
+from ayllu_core.collaboration.draft import handoff
 from ayllu_core.runtime.team import MEMBERS, MODEL, POLICY, STATE, infer
-from ayllu_core.runtime.workers import invoke
+from ayllu_core.runtime.workers import AGY_MODEL, invoke
 
 REQUEST = "discussion_requested"
 STAGES = {
@@ -34,7 +35,7 @@ def submit(team, agent, goal, thread):
 
 
 def claim(path, key, thread, event_id):
-    with closing(sqlite3.connect(path)) as db, db:
+    with closing(sqlite3.connect(path, timeout=30)) as db, db:
         db.execute("""CREATE TABLE IF NOT EXISTS discussions(
             room TEXT, thread TEXT, event TEXT, PRIMARY KEY(room,thread), UNIQUE(room,event))""")
         return (
@@ -54,7 +55,7 @@ def generate(team, thread, stage, member, prompt):
         return reply["text"], [
             (model, usage.get("input_tokens"), usage.get("output_tokens"))
         ]
-    return invoke(agent, model, prompt)
+    return invoke("agy" if model == AGY_MODEL else agent, model, prompt)
 
 
 def run(
@@ -65,6 +66,7 @@ def run(
     turns=3,
     generate_reply=generate,
     path=STATE / "discussions.db",
+    on_complete=None,
 ):
     thread = valid_thread(event["thread"])
     goal = event["text"]
@@ -80,9 +82,18 @@ def run(
     if not 1 <= turns <= 3 or budget < 1:
         raise ValueError("Expected 1–3 turns and a positive budget")
     if remote:
-        if len(remote) != 3 or len(set(remote)) != 3 or set(remote) != set(POLICY):
-            raise ValueError("Choose the three distinct coding clients in turn order")
-        members = [(agent, POLICY[agent]["routine"]) for agent in remote]
+        roles = ["gemini" if a == "agy" else a for a in remote]
+        if (
+            len(roles) != 3
+            or len(set(roles) - {"local"}) != len(roles) - roles.count("local")
+            or not set(roles) <= set(MEMBERS)
+        ):
+            raise ValueError(
+                "Choose three stages, using each external client at most once"
+            )
+        models = {a: p["routine"] for a, p in POLICY.items()}
+        models.update(agy=AGY_MODEL, local=MODEL)
+        members = list(zip(roles, (models[a] for a in remote), strict=True))
     else:
         members = [("local", model) for model in (MODEL, PEER, MODEL)]
     if not claim(path, team.key, thread, event["id"]):
@@ -138,10 +149,21 @@ def run(
             return finish("usage_missing")
         if not isinstance(text, str) or not text.strip() or len(text) > 4000:
             return finish("invalid_reply")
-        team.bus.send(agent, text, stage, thread)
+        if on_complete:
+            text = handoff(team, agent, text, stage, thread)
+        else:
+            team.bus.send(agent, text, stage, thread)
         replies.append({"stage": stage, "agent": agent, "text": text})
         if used >= budget:
             return finish("budget_exhausted")
+    if turns == 3 and on_complete:
+        try:
+            edit = on_complete(replies[-1]["text"], budget - used)
+        except Exception as exc:  # noqa: BLE001 - record a terminal result for failed drafts
+            team.bus.send("local", type(exc).__name__, "draft_failed", thread)
+            return finish("draft_failed")
+        used += edit["tokens"]
+        return dict(finish(edit["status"]), worktree=edit["worktree"])
     return finish("needs_review" if turns == 3 else "turn_limit")
 
 

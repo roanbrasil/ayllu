@@ -1,12 +1,12 @@
-import json
 import hashlib
+import json
 import tempfile
 import unittest
-from unittest.mock import Mock
 from pathlib import Path
+from unittest.mock import Mock
 
-from ayllu_core.runtime.dispatch import prepare, approve
 from ayllu_core.evaluation.trial import verify
+from ayllu_core.runtime.dispatch import approve, prepare
 from ayllu_core.runtime.workers import decode, run
 
 
@@ -46,8 +46,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(team.bus.send.call_args.args[2],"worker_failed")
 
     def test_once(self):
-        event=dict(kind="assignment",id="1",agent="local",thread="t",target="claude",
-                   text=json.dumps(dict(task="Review spelling",tier="routine",model="haiku")))
+        event={'kind': "assignment",'id': "1",'agent': "local",'thread': "t",'target': "claude",
+                   'text': json.dumps({'task': "Review spelling",'tier': "routine",'model': "haiku"})}
         job=prepare(event)
         digest=hashlib.sha256(json.dumps(job,sort_keys=True).encode()).hexdigest()
         with tempfile.TemporaryDirectory() as folder:

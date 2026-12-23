@@ -11,3 +11,4 @@ adapters/sinew/target/
 .mcp.json
 protocol/aap/target/
 protocol/ai-native/target/
+/adapters/p2p/target/

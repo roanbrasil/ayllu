@@ -1,0 +1,6 @@
+{
+ "diff": {"goal":"Check tracked Chaski edits for whitespace errors","owner":"codex","check":["git","diff","--check","HEAD"]},
+ "inbox-format": {"goal":"Check the in-memory inbox Rust source formatting","owner":"codex","check":["rustfmt","--edition","2024","--check","crates/chaski-core/src/inbox.rs"]},
+ "recovery": {"goal":"Verify keys, payloads and headers survive a killed writer","owner":"codex","check":["cargo","test","--offline","--locked","-p","chaski-log","--test","crash_recovery"]},
+ "append": {"goal":"Verify bounded log frames, mixed payloads and oversized tail rejection","owner":"codex","check":["cargo","test","--offline","--locked","-p","chaski-log","--lib","frame_tests"]}
+}

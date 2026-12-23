@@ -5,9 +5,9 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from ayllu_core.collaboration.council import LOCAL, debate
+from ayllu_core.collaboration.workspace import git, open_team, overlaps
 from ayllu_core.evaluation.evidence import Evidence
 from ayllu_core.evaluation.trial import verdict
-from ayllu_core.collaboration.workspace import git, open_team, overlaps
 
 
 class Collaboration(unittest.TestCase):

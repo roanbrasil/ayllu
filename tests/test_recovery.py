@@ -3,9 +3,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-from ayllu_core.evaluation.evidence import Evidence
 from ayllu_core.coordination.market import resume, run
 from ayllu_core.coordination.recovery import Journal, RecoveryRequired
+from ayllu_core.evaluation.evidence import Evidence
 from tests.test_market import CONFIG, TASK
 
 

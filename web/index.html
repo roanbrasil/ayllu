@@ -1,38 +1,190 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ayllu · Team activity</title><link rel="icon" href="/logo">
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mission Control · Ayllu</title><link rel="icon" href="/logo">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f4f5fb;color:#201942;font:15px system-ui}header{display:flex;align-items:center;gap:14px;background:white;border-bottom:1px solid #dddfee;padding:16px 6%}img{width:46px}strong{font-size:26px;letter-spacing:-1px}small,#status{color:#606382;font:13px monospace}#status{margin-left:auto}main{max-width:1150px;margin:auto;padding:40px 5%}h1{font-size:38px;letter-spacing:-1.7px;margin:8px 0 24px}section,article{background:white;border:1px solid #e0dfed;border-radius:18px;padding:24px}article{background:#241064;color:white;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px}article b{font-size:32px;color:#48edd0}h2{font-size:18px;margin:0 0 18px}.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:18px;margin:20px 0}p{line-height:1.5;overflow-wrap:anywhere;margin:6px 0 18px;white-space:pre-wrap}li{list-style:none;border-top:1px solid #eeedf4;padding:14px 0}li b{color:#463299}li small{display:block;margin:5px 0}footer{color:#656286}a{color:inherit}@media(max-width:780px){.grid{display:block}section{margin:14px 0}h1{font-size:30px}}
-nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:18px 0}
-select{padding:10px 14px;background:white;border:1px solid #ccc9df;border-radius:10px;color:#241064;font:inherit;max-width:100%}
-#verdict{color:#43368c;font-weight:600}#warning{color:#994414}
-#results{margin:20px 0;overflow:auto}table{width:100%;text-align:left;border-collapse:collapse;font-size:14px}td,th{padding:12px 10px;border-bottom:1px solid #eeedf4;white-space:nowrap}th{color:#606382;font-weight:500}caption{text-align:left;margin:0 0 12px;color:#606382}
-#missions{margin:20px 0}
-#missions article{background:#f6f8ff;color:#251d54;border:1px solid #e0dfed;border-radius:12px;margin-top:10px;padding:16px;display:block}
-#missions button{cursor:pointer;text-align:left;background:none;padding:0;border:0;color:#372097;font:600 15px system-ui;overflow-wrap:anywhere}
-#missions button:hover{text-decoration:underline}
-#missions small{display:block;margin-top:6px;overflow-wrap:anywhere}
-.flow{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
-.flow span{background:#e6e5fa;border-radius:6px;padding:5px 9px;font-size:13px;overflow-wrap:anywhere}
-.flow .ok{background:#caf6e9;color:#095643}.flow .bad{background:#ffe1d1;color:#862a10}
+*{box-sizing:border-box}
+:root{--bg:#f4f6fa;--card:#fff;--ink:#18223a;--sub:#60708a;--line:#e1e6ef;--accent:#5543ce;--tint:#f0edff;--good:#087959;--warn:#985012;--amber:#fff5e3;color-scheme:light}
+.dark{--bg:#0e1320;--card:#171f31;--ink:#eff3ff;--sub:#acb9d3;--line:#303b54;--accent:#bcafff;--tint:#302951;--good:#6be6be;--amber:#392b1b;--warn:#ffc987;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 12px;max-width:100%}
+button,select,summary{cursor:pointer}
+button:hover,button[aria-pressed=true]{background:var(--tint);color:var(--accent)}
+:focus-visible{outline:3px solid #9688ff}
+h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-1px}h2{font-size:16px;letter-spacing:-.3px}
+small,.muted,footer,time{color:var(--sub);font-size:12px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.flex,header,.brand,.row,.tools,.identity{display:flex;align-items:center;gap:10px}
+.row,header{justify-content:space-between}
+aside{position:fixed;inset:0 auto 0 0;width:236px;background:#131b32;color:#d3dbf1;display:flex;flex-direction:column;padding:24px 15px 18px;gap:14px}
+.brand{font-size:22px;font-weight:750;letter-spacing:-.6px;padding:0 10px;color:white}
+.brand img{width:34px;height:34px;border-radius:9px;background:white;padding:3px}
+aside small{color:#9daacb;font-size:11px;letter-spacing:1.4px;font-weight:650;margin:10px 10px 0}
+aside button{background:none;border:0;text-align:left;width:100%;color:#cbd4ee;display:flex;align-items:center;gap:10px;padding:10px 12px;font-size:13px}
+aside button:hover{background:#242f4a;color:white}
+aside button[aria-pressed=true]{color:white;background:#5545cf}
+aside button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+aside button b{margin-left:auto;font-size:11px;font-weight:500;opacity:.8}
+#threads{overflow:auto;flex:1;scrollbar-width:thin;scrollbar-color:#465179 transparent}
+#threads button:before{content:'#';opacity:.65;font-size:16px}
+aside input{background:#1c2741;border-color:#36405d;color:white;width:100%;font-size:13px}
+aside input::placeholder{color:#acb7d0}
+#workspace{padding:15px 9px 0;border-top:1px solid #34405a;font-size:13px;overflow-wrap:anywhere}
+#workspace div{color:#95a6cc;margin-top:4px}
+main{margin-left:236px}
+header{background:var(--card);padding:14px 3%;border-bottom:1px solid var(--line)}
+header strong{font-size:15px}
+#status{color:var(--good);font-weight:600;font-size:12px}
+#status:before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
+#status.stale{color:var(--warn)}
+.wrap{max-width:1500px;padding:24px 3%;margin:auto}
+.title{flex-wrap:wrap;margin-bottom:20px}
+.title>div{min-width:0;overflow-wrap:anywhere}
+#thread{display:none}
+.tag{display:inline-flex;align-items:center;gap:6px;background:var(--tint);color:var(--accent);padding:3px 8px;border-radius:6px;font-size:12px;font-weight:600}
+.cards,.grid{display:grid;gap:18px;align-items:start}
+.cards{grid-template-columns:repeat(3,1fr);margin-bottom:20px;align-items:stretch}
+section,.metric{background:var(--card);border:1px solid var(--line);box-shadow:0 2px 4px #17295204;border-radius:15px;min-width:0}
+.metric{padding:18px 20px;position:relative}
+.metric label{font-weight:550;color:var(--sub);font-size:13px}
+.metric strong{font-size:29px;letter-spacing:-1px;display:block;font-variant-numeric:tabular-nums}
+.icon,.avatar{display:grid;place-items:center;border-radius:11px;background:var(--tint);color:var(--accent);width:37px;height:37px;flex:none;font-size:14px;font-weight:750}
+.metric .icon{position:absolute;right:16px;top:16px}
+.mint{background:#daf7ef;color:#08785d}.sky{background:#e1efff;color:#2765b7}.peach{background:#ffebdf;color:#a14710}
+.grid{grid-template-columns:minmax(0,1fr) minmax(280px,30%)}
+.stack{display:grid;gap:18px;min-width:0}
+section{padding:20px}
+.tools{flex-wrap:wrap;margin:16px 0 4px}
+.tools input{flex:1;min-width:135px;background:var(--bg)}
+.tools select,.tools input,.tools button{font-size:13px}
+.item{display:flex;gap:13px;padding:20px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border:none;padding-bottom:0}
+.content{flex:1;min-width:0;overflow-wrap:anywhere}
+.content p,pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;margin-top:8px}
+.identity{flex-wrap:wrap;gap:7px}
+.identity time{margin-left:auto}
+.item summary{color:var(--accent);margin-top:6px}
+.person{padding:15px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.person:last-child{border:none;padding-bottom:0}
+.person small{display:block}
+.person .avatar{width:32px;height:32px}
+.track{display:flex;height:8px;margin:15px 0;border-radius:10px;background:var(--line);overflow:hidden}
+.track span{background:#7057ee}.track span+span{background:#22bcaa}
+#warning,.alert{background:var(--amber);color:var(--warn);border-radius:9px;padding:10px 14px;font-size:13px;margin-bottom:16px}
+#warning:empty{display:none}
+.alert{font-size:12px;padding:3px 8px;margin:0}
+#model{display:block;overflow-wrap:anywhere;margin-top:7px}
+#missions,#results{margin-bottom:18px;overflow:auto}
+#jobs article{margin-top:15px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.flow span{background:var(--tint);padding:4px 8px;border-radius:6px;overflow-wrap:anywhere}
+.flow .bad{color:var(--warn)}.flow .ok{color:var(--good)}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line)}
+footer{text-align:center;padding:22px}a{color:var(--accent)}
+@media(max-width:1080px){aside{display:none}main{margin:0}#thread{display:block;width:100%;margin-bottom:14px}}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.metric .icon{display:none}.cards,.grid{gap:9px}.metric{padding:12px}.metric strong{font-size:23px}.metric label{font-size:12px}.metric small{display:none}section{padding:15px}.item{gap:9px}.item .avatar{width:30px;height:30px}.wrap{padding-top:15px}#updated,header svg:first-child:not(button svg){display:none}h1{font-size:24px}.flex{gap:6px}.identity time{font-size:11px}.title{gap:8px}header button{padding:7px}.cards{grid-template-columns:1fr 1fr 1fr}.metric{overflow-wrap:anywhere}}
 </style>
-<header><img alt="" src="/logo"><strong>Ayllu</strong><span id="status">Connecting</span></header>
-<main><small id="room"></small><h1>Team activity</h1>
-<nav><label for="thread">Thread</label><select id="thread"><option value="">All threads</option></select><span id="verdict"></span></nav><article><div>Recorded tokens<br><b id="total">—</b></div><div id="split"></div><div id="model"></div></article>
-<p id="warning"></p><section id="missions" hidden><h2>Mission control</h2><small>Latest contracts · Select a goal to inspect its events</small><div id="jobs"></div></section><section id="results" hidden><h2>Trial results</h2><table><caption>Recent checks · Includes tokens from failed attempts</caption><thead><tr><th>Model</th><th>Task</th><th>Engine</th><th>Passed</th><th>Tokens / pass</th></tr></thead><tbody id="runs"></tbody></table></section>
-<div class="grid"><section><h2>Discussion & assignments</h2><div id="feed"></div></section><section><h2>Usage by participant</h2><div id="stats"></div><small>Only reported turns are counted. Local calls include coordination and summaries.</small></section></div>
-<footer>Developed by <a href="https://daath.ai">daath.ai</a></footer></main>
+<body>
+<aside>
+<div class="brand"><img alt="" src="/logo"> Ayllu</div>
+<small>WORKSPACE</small>
+<button id="all"><i data-icon="grid"></i>All activity</button>
+<small>THREADS</small>
+<input type="search" id="find" placeholder="Find a thread" aria-label="Find a thread">
+<div id="threads"></div>
+<div id="workspace"><strong id="room"></strong><div id="engine"></div></div>
+</aside>
+<main>
+<header><strong class="flex"><i data-icon="pulse"></i>Mission Control</strong>
+<div class="flex"><a hidden id="goals" href="/goals">Goals</a><span id="status" role="status">Connecting</span><small id="updated"></small>
+<button id="pause" aria-label="Pause updates" title="Pause updates"><i data-icon="pause"></i></button>
+<button id="theme" aria-label="Toggle color theme" title="Toggle color theme"><i data-icon="moon"></i></button></div></header>
+<div class="wrap">
+<select id="thread" aria-label="Thread"><option value="">All threads</option></select>
+<div class="row title"><div><h1 id="heading">All activity</h1><div id="subtitle" class="muted"></div></div>
+<button id="share" class="flex"><i data-icon="link"></i>Copy link</button></div>
+<div id="warning" role="status"></div>
+<div class="cards">
+<div class="metric"><div class="icon"><i data-icon="chat"></i></div><label>Events</label><strong id="n">—</strong><small id="latest"></small></div>
+<div class="metric"><div class="icon mint"><i data-icon="team"></i></div><label>Participants</label><strong id="people">—</strong><small>Agents with visible activity</small></div>
+<div class="metric"><div class="icon sky"><i data-icon="token"></i></div><label>Tokens</label><strong id="total">—</strong><small>Reported usage</small></div>
+</div>
+<div class="grid"><div class="stack">
+<section><div class="row"><h2>Conversation</h2><small id="matches"></small></div>
+<div class="tools"><input id="search" type="search" placeholder="Search messages" aria-label="Search messages"><select id="agent" aria-label="Participant"></select><select id="kind" aria-label="Event category"><option value="">All events</option><option value="issue">Issues</option><option value="message">Messages</option><option value="result">Results</option></select><button id="sort">Newest first</button></div>
+<div id="feed"></div></section>
+<section id="missions" hidden><h2>Mission control</h2><small>Latest contracts · Select a goal to inspect its events</small><div id="jobs"></div></section><section id="results" hidden><h2>Trial results</h2><table><caption>Recent checks · Includes tokens from failed attempts</caption><thead><tr><th>Model</th><th>Task</th><th>Engine</th><th>Passed</th><th>Tokens / pass</th></tr></thead><tbody id="runs"></tbody></table></section>
+</div><div class="stack">
+<section><h2>Team activity</h2><small>Last event in this view</small><div id="stats"></div></section>
+<section><h2>Token usage</h2><div class="track"><span id="in"></span><span id="out"></span></div><div id="split"></div><div id="tokens"></div><small>Only reported turns are counted.</small></section>
+<section><h2>Local coordinator</h2><small id="model"></small><p id="verdict" class="muted"></p></section>
+</div></div>
+<footer>Developed by <a href="https://daath.ai">daath.ai</a> · Up to 100 recent events</footer></div></main>
+<style>
+#flow{margin-bottom:16px}
+#route{display:flex;overflow:auto;gap:10px;padding:14px 0 2px}
+#route button{white-space:nowrap;text-align:left;flex:1;min-width:max-content;background:var(--bg)}
+#route button:hover{border-color:var(--accent)}
+#route small{display:block;margin-top:3px}
+#route .avatar{height:27px;width:27px;font-size:12px;border-radius:8px}
+#route .arrow{align-self:center;color:var(--sub)}
+#tokens{margin:12px 0}
+#tokens div{margin:6px 0}
+.item:target{background:var(--tint)}
+</style>
 <script>
 const el=id=>document.getElementById(id)
-function line(box,title,detail,body){
- const row=document.createElement('li')
- for(const [tag,text] of [['b',title],['small',detail],['p',body]]){
- const node=document.createElement(tag);node.textContent=text;row.append(node)}
- el(box).append(row)
+const paths={grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',pulse:'M2 12h5l3-9 4 18 3-9h5',pause:'M8 5v14M16 5v14',play:'M6 4l13 8-13 8z',moon:'M20 14a9 9 0 0 1-10-11 9 9 0 1 0 10 11z',link:'M10 14l4-4M8 10l-3 3a4 4 0 0 0 6 6l3-3M10 8l3-3a4 4 0 0 1 6 6l-3 3',chat:'M4 4h16v13H9l-5 4zM8 9h8M8 13h5',team:'M2 20v-2q0-5 6-5t6 5v2M8 4a3 3 0 1 1 0 6 3 3 0 1 1 0-6M15 4q6 3 0 6m2 4q5 1 5 6',token:'M12 2l10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5'}
+function icon(node,key){
+ node.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[key]+'"/></svg>'
 }
-let snapshot, initialThread = new URLSearchParams(location.search).get("thread")
-el('thread').onchange=()=>render(snapshot)
+document.querySelectorAll('[data-icon]').forEach(i=>icon(i,i.dataset.icon))
+function add(root,tag,text='',cls=''){
+ const node=document.createElement(tag);node.className=cls;node.textContent=text;root.append(node);return node
+}
+const names=new Map([['local','Local AI'],['codex','Codex'],['gemini','Gemini'],['claude','Claude'],['all','Everyone'],['chair','Coordinator']])
+const nameOf=a=>names.get(a)||a
+const clock=e=>new Date(e.timestamp*1000).toLocaleTimeString([],{hour12:false})
+function avatar(root,a){
+ const color=new Map([['local',''],['codex','mint'],['gemini','sky'],['claude','peach']])
+ add(root,'div',a==='local'?'AI':a.slice(0,1).toUpperCase(),'avatar '+(color.get(a)||''))
+}
+let snapshot,paused=false,descending=true,previous='',busy=false
+let chosen=new URLSearchParams(location.search).get('thread')||''
+const panel=document.createElement('section')
+panel.id='flow'
+panel.innerHTML='<div class="row"><h2>Message flow</h2><small>Last 5 · Oldest → newest</small></div><div id="route"></div>'
+document.querySelector('.grid').before(panel)
+function choose(value){
+ chosen=value
+ const url=new URL(location)
+ if(value)url.searchParams.set('thread',value);else url.searchParams.delete('thread')
+ url.hash='';history.replaceState(null,'',url)
+ el('search').value=el('agent').value=el('kind').value=''
+ if(snapshot)render(snapshot)
+}
+el('thread').onchange=e=>choose(e.target.value)
+el('all').onclick=()=>choose('')
+function navigation(){
+ const list=el('threads'),menu=el('thread')
+ list.replaceChildren();menu.replaceChildren(new Option('All threads',''))
+ const events=snapshot.events
+ const ids=new Set([...events,...snapshot.usage].map(e=>e.thread).filter(Boolean))
+ if(chosen)ids.add(chosen)
+ for(const id of [...ids].sort((a,b)=>events.findLastIndex(e=>e.thread===b)-events.findLastIndex(e=>e.thread===a))){
+  menu.add(new Option(id,id))
+  if(!id.toLowerCase().includes(el('find').value.toLowerCase()))continue
+  const b=add(list,'button');b.title=id;b.onclick=()=>choose(id)
+  b.setAttribute('aria-pressed',id===chosen)
+  add(b,'span',id);add(b,'b',events.filter(e=>e.thread===id).length)
+ }
+ menu.value=chosen;el('all').setAttribute('aria-pressed',!chosen)
+}
+el('find').oninput=()=>snapshot&&navigation()
 function render(snapshot){
- const selected=el('thread').value
+ el("goals").hidden=!snapshot.goals
+ navigation()
+ const selected=chosen
  const filter=e=>!selected||e.thread===selected
  const data={...snapshot,usage:snapshot.usage.filter(filter),events:snapshot.events.filter(filter)}
  const jobs=new Map()
@@ -46,7 +198,7 @@ function render(snapshot){
  for(const [id,events] of [...jobs].reverse().slice(0,5)){
    const block=document.createElement('article'),button=document.createElement('button')
    button.textContent=events.find(e=>e.kind==='announcement')?.text||id
-   button.onclick=()=>{el('thread').value=id;render(snapshot)}
+   button.onclick=()=>{choose(id)}
    const info=document.createElement('small')
    info.textContent=id+' · '+events.filter(e=>e.kind==='bid').length+' bids'
    const flow=document.createElement('div')
@@ -86,37 +238,120 @@ function render(snapshot){
    const tr=el('runs').insertRow()
    for(const text of [...JSON.parse(key),r.passed+' / '+r.n,r.known&&r.passed?Math.round(r.tokens/r.passed):'—']) tr.insertCell().textContent=text
  }
- const missing=data.events.filter(e=>['usage_missing','worker_failed'].includes(e.kind)).length
- el('warning').textContent=missing?missing+' failed or unmetered worker turns. Totals are partial.':''
-
-
+ const {events,usage}=data
+ const agents=new Set(['local','codex','gemini','claude',...events.map(e=>e.agent),...usage.map(u=>u.agent)])
+ const select=el('agent'),was=select.value
+ select.replaceChildren(new Option('All agents',''))
+ for(const a of agents)select.add(new Option(nameOf(a),a))
+ select.value=agents.has(was)?was:''
+ el('heading').textContent=selected?'# '+selected:'All activity'
+ el('subtitle').textContent=data.room+'  /  '+data.engine+'  ·  Auto-refresh every 4s'
+ el('room').textContent=data.room;el('engine').textContent=data.backend+' / '+data.engine
+ el('n').textContent=events.length
+ el('latest').textContent=events.length?'Latest at '+clock(events.at(-1)):'No messages yet'
+ el('people').textContent=new Set(events.map(e=>e.agent)).size
  const sum=(rows,k)=>rows.reduce((s,r)=>s+(r[k]??0),0)
- const count=(rows,k)=>rows.some(r=>r[k]==null)?'Unknown':sum(rows,k)
- const i=sum(data.usage,'inputs'),o=sum(data.usage,'outputs')
- el('status').textContent='● Connected · '+data.backend
- el('room').textContent=data.room+' / '+data.engine
- el('total').textContent=data.usage.some(r=>r.inputs!=null||r.outputs!=null)?(i+o).toLocaleString():'—'
- el('split').textContent=data.usage.length?count(data.usage,'inputs')+' input  /  '+count(data.usage,'outputs')+' output':'No usage reported'
+ const i=sum(usage,'inputs'),o=sum(usage,'outputs')
+ el('total').textContent=usage.length?(i+o).toLocaleString():'—'
+ el('in').style.width=(100*i/(i+o||1))+'%'
+ el('out').style.width=(100*o/(i+o||1))+'%'
+ el('split').textContent=usage.length?i.toLocaleString()+' input · '+o.toLocaleString()+' output':'No usage reported'
  el('model').textContent=data.model
- el('feed').textContent=data.events.length?'':'Waiting for the first message. Ask your CLI to use Ayllu to start a discussion.'
- for(const e of data.events.reverse()){
- let text=e.text
- if(e.kind==='assignment'){const x=JSON.parse(text);text=x.model+' · '+x.task+'\nID '+e.id}
- line('feed',e.agent+' → '+e.target+' · '+e.kind,e.thread+' / '+new Date(e.timestamp*1000).toLocaleTimeString(),text)}
- el('stats').replaceChildren()
- for(const a of new Set(['local','codex','claude','gemini',...data.usage.map(u=>u.agent)])){
- const rows=data.usage.filter(x=>x.agent===a)
- line('stats',a,rows.length?rows.length+' records · '+[...new Set(rows.map(x=>x.model))].join(', '):'No data',rows.length?count(rows,'inputs')+' input / '+count(rows,'outputs')+' output':'')}
+ el('stats').replaceChildren();el('tokens').replaceChildren()
+ for(const a of agents){
+  const rows=usage.filter(x=>x.agent===a),posts=events.filter(e=>e.agent===a)
+  const card=add(el('stats'),'div','','person flex')
+  avatar(card,a)
+  const info=add(card,'div','','content')
+  add(info,'strong',nameOf(a))
+  add(info,'small',posts.length?posts.length+' events · '+clock(posts.at(-1)):'No recent events')
+  if(rows.length){
+    const entry=add(el('tokens'),'div','','row')
+    const label=add(entry,'small',nameOf(a))
+    label.title=[...new Set(rows.map(u=>u.model))].join(', ')
+    add(entry,'strong',(sum(rows,'inputs')+sum(rows,'outputs')).toLocaleString())
+    add(info,'small',label.title)
+  }
  }
+ const seen=new Set(),issues=new Map()
+ for(const e of events){
+   const key=JSON.stringify([e.agent,e.target,e.thread,e.text])
+   if(/failed|error|usage_missing|timeout|rejected/.test(e.kind))issues.set(e,'Check required')
+   else if(e.kind==='message'&&seen.has(key))issues.set(e,'Repeated message')
+   if(e.kind==='message')seen.add(key)
+ }
+ el('warning').textContent=issues.size?issues.size+' flagged event(s) · Check repeated messages or failed turns. Usage may be partial.':''
+ const rows=events.filter(e=>{
+   const k=el('kind').value
+   return (!select.value||select.value===e.agent)&&(!k||(k==='issue'?issues.has(e):k==='result'?/verdict|summary|draft|closed|artifact/.test(e.kind):e.kind===k))
+   &&[e.agent,e.target,e.text,e.kind,e.thread].join(' ').toLowerCase().includes(el('search').value.trim().toLowerCase())
+ })
+ el('matches').textContent=rows.length+' / '+events.length
+ const route=el('route');route.replaceChildren()
+ panel.hidden=!rows.length
+ for(const [index,e] of rows.slice(-5).entries()){
+  if(index)add(route,'span','→','arrow')
+  const b=add(route,'button','','flex');avatar(b,e.agent)
+  const info=add(b,'div');add(info,'strong',nameOf(e.agent)+' → '+(e.target==='all'?'All':nameOf(e.target)))
+  add(info,'small',clock(e)+' · '+e.kind.replaceAll('_',' '))
+  b.title=e.agent+' → '+e.target
+  b.onclick=()=>{const item=el('event-'+e.cursor);item.scrollIntoView({block:'center'});item.focus()}
+ }
+ route.scrollLeft=route.scrollWidth;const feed=el('feed')
+ const opened=new Set([...feed.querySelectorAll('details[open]')].map(d=>d.closest('article').id))
+ feed.replaceChildren()
+ if(!rows.length)add(feed,'p',events.length?'No matching events. Try another filter.':'Waiting for messages in this thread.','muted')
+ for(const e of descending?rows.reverse():rows){
+  const article=add(feed,'article','','item')
+  article.id='event-'+e.cursor;article.tabIndex=-1
+  avatar(article,e.agent)
+  const body=add(article,'div','','content'),head=add(body,'div','','identity')
+  add(head,'strong',nameOf(e.agent));add(head,'small','→ '+nameOf(e.target))
+  if(e.agent==='local'&&e.kind==='message')add(head,'span','Unverified','tag')
+  if(e.kind!=='message')add(head,'span',e.kind.replaceAll('_',' '),'tag')
+  if(issues.has(e))add(head,'span',issues.get(e),'alert')
+  const time=add(head,'time',clock(e));time.title=new Date(e.timestamp*1000).toLocaleString()
+  if(!selected){const link=add(body,'button','# '+e.thread,'tag');link.onclick=()=>choose(e.thread)}
+  let text=e.text
+  if(text.startsWith('{'))try{text=JSON.stringify(JSON.parse(text),null,2)}catch{}
+  const long=text.length>480
+  const box=long?add(body,'details'):body
+  if(long){add(box,'summary',text.slice(0,140)+'… Read more');box.open=opened.has(article.id)}
+  add(box,'p',text)
+ }
+}
+for(const id of ['search','agent','kind'])el(id).oninput=()=>snapshot&&render(snapshot)
+el('sort').onclick=()=>{descending=!descending;el('sort').textContent=descending?'Newest first':'Oldest first';if(snapshot)render(snapshot)}
+el('share').onclick=async()=>{
+ const old=el('share').innerHTML
+ try{await navigator.clipboard.writeText(location.href);el('share').textContent='Copied'}catch{prompt('Copy thread link',location.href)}
+ setTimeout(()=>el('share').innerHTML=old,1600)
+}
+document.body.classList.toggle('dark',localStorage.theme==='dark')
+el('theme').onclick=()=>localStorage.theme=document.body.classList.toggle('dark')?'dark':'light'
+function statusText(text,stale){
+ el('status').textContent=text;el('status').classList.toggle('stale',stale)
+}
+el('pause').onclick=()=>{
+ paused=!paused
+ icon(el('pause'),paused?'play':'pause')
+ el('pause').title=paused?'Resume updates':'Pause updates'
+ el('pause').setAttribute('aria-label',el('pause').title)
+ if(paused)statusText('Paused',true);else refresh()
+}
 async function refresh(){
+ if(busy||paused)return
+ busy=true
  try{
- snapshot=await (await fetch('/state')).json()
- const menu=el('thread')
- for(const name of new Set([...snapshot.events,...snapshot.usage].map(e=>e.thread))){
- if(!Array.from(menu.options).some(o=>o.value===name))menu.add(new Option(name,name))}
- if(initialThread){if(!Array.from(menu.options).some(o=>o.value===initialThread))menu.add(new Option(initialThread,initialThread));menu.value=initialThread;initialThread=null}
- render(snapshot)
- }catch{el('status').textContent='Disconnected · retrying'}
- setTimeout(refresh,4000)}
-refresh()
-</script></html>
+  const response=await fetch('/state',{cache:'no-store',signal:AbortSignal.timeout(10000)})
+  if(!response.ok)throw Error()
+  const raw=await response.text()
+  if(paused)return
+  if(raw!==previous){snapshot=JSON.parse(raw);render(snapshot);previous=raw}
+  statusText(snapshot.backend+' · Connected',false)
+  el('updated').textContent='Synced '+new Date().toLocaleTimeString()
+ }catch{if(!paused)statusText('Offline · retrying',true)}
+ finally{busy=false}
+}
+refresh();setInterval(refresh,4000)
+</script></body></html>

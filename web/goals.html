@@ -1,0 +1,111 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Release review · Ayllu</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#f4f6fb;color:#19223a;font:15px/1.55 system-ui;max-width:1080px;padding:24px}
+nav,.row{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+nav a{display:flex;gap:10px;align-items:center;font-weight:650;text-decoration:none}
+a{color:#5742c8}img{width:32px}h1{letter-spacing:-1px;font-size:30px;margin:26px 0 4px}h2{font-size:17px;margin:0 0 12px}
+small,label{color:#566787}small{display:block}p{margin:6px 0;white-space:pre-wrap}
+section,article{background:white;border:1px solid #dfe4ee;border-radius:15px;padding:20px;margin-top:16px;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}article{min-width:0}
+strong{display:inline-block;color:#5841c1}b{font-size:13px;border-radius:8px;padding:4px 9px;background:#ece8ff;color:#4b3aa8}
+.pass{background:#d2f7e7;color:#08634a}.warn{background:#fff2d5;color:#8c4700}
+textarea{width:100%;font:inherit;padding:12px;border:1px solid #b9c3d7;border-radius:9px;display:block;margin:6px 0 18px}
+button{background:#543bcc;color:white;border:0;border-radius:9px;font:inherit;padding:11px 17px;cursor:pointer}
+.line{padding:13px 0;border-top:1px solid #e7ebf4}
+@media(max-width:680px){.grid{grid-template-columns:1fr;gap:0}body{padding:12px}}
+</style>
+<nav><a id="back" href="/activity"><img src="/logo" alt="">Ayllu / Mission Control</a><small id="sync" role="status">Connecting…</small></nav>
+<h1>Release review</h1><small id="project"></small>
+<form id="form" hidden><section>
+<label>Shared goal<textarea id="prompt" required maxlength="2000" rows="3" placeholder="What outcome must all three reviewers agree on?"></textarea></label>
+<label>Acceptance criteria · one per line<textarea id="criteria" rows="7" required placeholder="State a measurable check for each requirement."></textarea></label>
+<p id="notice"></p><small>Keep private findings in your private reporting channel. Each thread has one fixed goal.</small>
+<br><button>Create goal</button><p id="error" role="alert"></p></section></form>
+<main id="review"></main>
+<script>
+const $=id=>document.getElementById(id)
+function add(root,tag,text='',cls=''){const e=document.createElement(tag);e.className=cls;e.textContent=text;root.append(e);return e}
+function block(name){const el=add($('review'),'section');add(el,'h2',name);return el}
+let last='',waiting=false
+function draw(g){
+ const root=$('review');root.replaceChildren()
+ const goal=block('Shared goal')
+ add(goal,'p',g.prompt)
+ const bar=add(goal,'div','','row')
+ add(bar,'b',g.status.replaceAll('_',' ')+' · '+Object.keys(g.votes).length+'/3 approvals',g.status==='production_ready'?'pass':'warn')
+ add(bar,'small','Snapshot '+g.revision.slice(0,12)+' · '+(g.clean?'Clean checkout':'Local edits')+' · '+(g.live?'Checks connected':'Checks stale'))
+ if(g.commit)add(goal,'small','Git HEAD · '+g.commit)
+ const grid=add(root,'div','','grid')
+ for(const a of g.reviewers){
+ const card=add(grid,'article'),head=add(card,'div','','row')
+ add(head,'strong',a==='gemini'?'Gemini / AgY':a==='claude'?'Claude':'Codex')
+ add(head,'b',g.votes[a]?'Approved':g.errors[a]?'Unavailable':g.recommendations[a]?.generated?'Automated suggestion':g.recommendations[a]?'Reviewed':'Waiting',g.votes[a]?'pass':g.errors[a]?'warn':'')
+ const r=g.votes[a]||g.recommendations[a]
+ if(r?.generated)add(card,'small','Generated from the mission summary. Independent review still required.')
+ if(r){add(card,'p',r.text);add(card,'small',r.reason)}
+ if(g.errors[a]){
+ const hints={PolicyBlocked:'Check filesystem permissions and CLI policy in the Guardian environment.',AuthenticationRequired:'Check the provider login and API key settings used by the Guardian.'}
+ add(card,'small',g.errors[a]+' · '+(hints[g.errors[a]]||'Check CLI access.')+' No vote recorded.')
+ }
+ }
+ const checks=block('Validation')
+ if(!Object.keys(g.checks).length)add(checks,'p','Start ayllu loop for this room, thread and checkout.')
+ for(const [k,v] of Object.entries(g.checks)){const line=add(checks,'div','','row line');add(line,'span',k);add(line,'b',v,v==='passed'?'pass':'warn')}
+ if(g.summary){add(checks,'strong','Local operations · unverified');add(checks,'p',g.summary)}
+ const ideas=Object.entries(g.items).filter(([k])=>k.startsWith('idea-'))
+ if(ideas.length){
+ const queue=block('Roadmap · '+ideas.filter(([,i])=>!i.resolution).length+' open')
+ for(const [key,item] of ideas){
+ const job=item.work||{}
+ const expired=job.status==='working'&&job.expires*1000<=Date.now()
+ const status=item.resolution?'Accepted':expired?'Lease expired':({draft:'Draft ready',reviewed:'Awaiting integration',working:'In progress',submitted:'Needs peer review',released:'Available',returned:'Changes requested'}[job.status]||'Queued')
+ const line=add(queue,'div','','line'),row=add(line,'div','','row')
+ add(row,'strong',job.agent||item.owner)
+ add(row,'b',status,item.resolution?'pass':'warn')
+ add(line,'p',item.text)
+ add(line,'small',key+(job.attempt?' · Attempt '+job.attempt:''))
+ if(job.expires&&!expired)add(line,'small','Reserved until '+new Date(job.expires*1000).toLocaleString())
+ if(job.validator)add(line,'small','Assigned reviewer · '+job.validator)
+ if(job.evidence)add(line,'p','Evidence · '+job.evidence)
+ if(job.review)add(line,'small','Review by '+job.reviewer+' · '+job.review)
+ }
+ }
+ const items=block('Acceptance criteria & open work')
+ for(const [key,item] of Object.entries(g.items)){
+ if(key.startsWith('idea-'))continue
+ const line=add(items,'div','','line')
+ add(line,'b',key+' · '+item.owner+' · '+(item.resolution?'Resolved':'Open'),item.resolution?'pass':'warn')
+ add(line,'p',item.text);if(item.reason)add(line,'small',item.reason)
+ if(item.resolution)add(line,'small',item.resolution.agent+' · '+item.resolution.text+' · '+item.resolution.reason)
+ }
+ const log=block('Decisions & questions')
+ for(const e of [...g.history].reverse().slice(0,50)){
+ const line=add(log,'div','','line')
+ add(line,'strong',e.agent+' · '+e.action);add(line,'p',e.text);add(line,'small',e.reason+' · '+new Date(e.time*1000).toLocaleString())
+ }
+}
+async function load(){
+ if(waiting)return;waiting=true
+ try{
+ const res=await fetch('/goal',{cache:'no-store',signal:AbortSignal.timeout(12000)})
+ if(!res.ok)throw Error()
+ const d=await res.json()
+ $('project').textContent=d.project+' · '+d.room+' / '+d.thread
+ $('back').href='/activity?thread='+encodeURIComponent(d.thread)
+ $('form').hidden=!!d.goal
+ $('notice').textContent=d.auto?'External review enabled. The goal, criteria and check status may be sent to configured providers.':'External review disabled. Reviewers can contribute via MCP.'
+ if(d.goal&&(JSON.stringify(d.goal)!==last||Object.values(d.goal.items).some(i=>i.work?.status==="working"))){draw(d.goal);last=JSON.stringify(d.goal)}
+ $('sync').textContent='Updated '+new Date().toLocaleTimeString()
+ }catch{$('sync').textContent='Offline · previous results may be stale'}finally{waiting=false}
+}
+$('form').onsubmit=async e=>{
+ e.preventDefault()
+ try{
+ const res=await fetch('/goal',{method:'POST',headers:{'Content-Type':'application/json','X-Ayllu':'goal'},body:JSON.stringify({prompt:$('prompt').value,criteria:$('criteria').value.split('\n').map(s=>s.trim()).filter(Boolean)})})
+ if(!res.ok)throw Error((await res.json()).detail)
+ await load()
+ }catch(err){$('error').textContent=err.message}
+}
+load();setInterval(load,5000)
+</script></html>
