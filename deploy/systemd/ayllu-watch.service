@@ -1,0 +1,14 @@
+[Unit]
+Description=Monitor Chaski mission progress until independent approval
+After=ayllu-guardian.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/ayllu
+ExecStart=%h/ayllu/ayllu watch-mission --thread chaski-lab --notify
+Restart=on-failure
+RestartSec=60
+UMask=0077
+
+[Install]
+WantedBy=default.target

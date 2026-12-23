@@ -26,6 +26,7 @@ COMMANDS = {
     "trial": "evaluation.trial",
     "smoke": "cli.smoke",
     "guardian": "cli.guardian",
+    "watch-mission": "cli.watch_mission",
     "supervise": "cli.supervise",
 }
 
