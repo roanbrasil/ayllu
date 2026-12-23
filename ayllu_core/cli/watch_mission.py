@@ -191,6 +191,9 @@ def main():
         "--candidate-repo",
         help="Compare a trusted candidate checkout without switching the mission",
     )
+    parser.add_argument(
+        "--operations-plan", help="Trusted, commit-pinned candidate validation plan"
+    )
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     if len(dict(args.recover_unit)) != len(args.recover_unit) or len(
@@ -204,6 +207,19 @@ def main():
     store = Goals(args.room, args.thread)
     if not store.path.exists():
         parser.error("Register a goal first")
+    if args.operations_plan:
+        from concurrent.futures import ThreadPoolExecutor
+
+        from ayllu_core.coordination.operations import load_plan, run
+
+        if not args.candidate_repo:
+            parser.error("--operations-plan requires --candidate-repo")
+        with store.transaction() as current:
+            plan = load_plan(
+                args.operations_plan, args.candidate_repo, current["project"]
+            )
+        pool = ThreadPoolExecutor(max_workers=1)
+        future = None
     with store.path.with_suffix(".watch").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         team = None
@@ -235,6 +251,19 @@ def main():
                     from ayllu_core.coordination.intervention import intervene
 
                     intervene(store, team, args.candidate_repo)
+                    if args.operations_plan:
+                        if future is None:
+                            future = pool.submit(
+                                run, store, team, args.candidate_repo, plan
+                            )
+                        if args.once or future.done():
+                            completed = future
+                            future = None
+                            result = completed.result()
+                            print("Operations", result, flush=True)
+                            if result not in ("waiting", "candidate_changed"):
+                                args.operations_plan = None
+                                pool.shutdown()
             except Exception as error:
                 print("Health check failed", type(error).__name__, flush=True)
                 if args.once:

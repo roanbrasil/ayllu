@@ -96,3 +96,41 @@ To compare another trusted local checkout, add `--candidate-repo /path/to/candid
 Run the second command in a separate terminal. For Guardian use `--watch-qwen`. Configure only one watcher per mission. The coordinator reads Git status, compares the commit histories and runs a whitespace check on the difference. It records the item states and checks to rerun in the local mission. A different SHA triggers a room notification. Confirm the chosen candidate and validate it separately before using its results. The comparison never switches branches, executes a candidate's test scripts or carries approvals forward.
 
 Look for **Coordinator interventions** in Goals. The chair publishes at most two intervention messages per pass and remembers their Kafka cursors while the condition persists in the same round. Delivery can repeat if the process exits between publishing and saving. The chair uses fixed rules and fixed message templates. Qwen continues to prioritize routine requests. Neither can vote for a reviewer.
+
+## Let Qwen run a trusted validation plan
+
+Select a clean local candidate. Keep the plan outside both repositories in a directory you control. Only run commands and code you trust. A temporary clone isolates Git edits, but the commands still run with your account's host permissions.
+
+For a Rust project with a tracked `src/lib.rs`, create an example plan as follows. Adjust the file and commands for your project before starting the worker.
+
+```sh
+umask 077
+mkdir -p "$HOME/.config/ayllu"
+PLAN="$HOME/.config/ayllu/validation.json"
+BASE=$(git -C "$CANDIDATE" rev-parse HEAD)
+cat > "$PLAN" <<EOF_PLAN
+{
+  "base": "$BASE",
+  "jobs": {
+    "format-library": {
+      "check": ["rustfmt", "--edition", "2024", "--check", "src/lib.rs"],
+      "format": "src/lib.rs",
+      "timeout": 60,
+      "reviewer": "codex"
+    },
+    "unit-tests": {
+      "check": ["cargo", "test", "--locked", "--offline", "--lib"],
+      "timeout": 600,
+      "reviewer": "claude"
+    }
+  }
+}
+EOF_PLAN
+./ayllu watch-mission --thread release-lab --qwen --candidate-repo "$CANDIDATE" --operations-plan "$PLAN"
+```
+
+When Guardian supervises the watcher, add `--candidate-repo` and `--operations-plan` to its `--watch-qwen` launcher instead. Reload the launcher after replacing the plan. Each plan runs once per mission, pinned to the specified SHA. A dirty checkout or changed HEAD prevents execution. Review the previous run before intentionally changing the plan to retry an interruption.
+
+Qwen chooses among job IDs. The worker executes the listed argument arrays in a private clone while heartbeats continue. If local inference fails, it follows plan order and skips repairs. For a failed Rust formatting check, the optional `format` field allows one rustfmt attempt on that same file. A passing recheck produces a patch for independent review. Other failures remain open. This worker never applies patches to the source checkout, resolves acceptance criteria or votes.
+
+Inspect Operations with `./ayllu doctor --thread release-lab` or the Goals page. The local directory `.state/goals/operations/<mission>/<plan>/` contains the report, command logs and any patches. Reviewers receive check names, outcomes and the commit prefix. Keep sensitive details out of job names.
