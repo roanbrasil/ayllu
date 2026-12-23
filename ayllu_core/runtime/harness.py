@@ -48,7 +48,7 @@ def instructions(agent):
         "For Kafka missions with an authorized roadmap, call goal_status then roadmap_next "
         "with the full revision. Use roadmap_work to renew before 20 minutes, release blocked "
         "work or submit evidence on the clean candidate. Use separate worktrees for edits. "
-        "Ask another reviewer to verify the submitted ticket. Refresh after snapshot changes. "
+        "Submit with reviewers naming one or both peers. Stay available until each acknowledges. On receipt use roadmap_work acknowledge then independently accept or return with evidence. Keep heartbeats active until your work is complete and handed off. Refresh after snapshot changes. "
         "Use mission_heartbeat on Kafka with your actual mode and optional ETA in minutes. "
         "Acknowledge only your own pending cursor after reading it. Renew active work every 10 minutes. "
         "For older clients, use the following fallback. "

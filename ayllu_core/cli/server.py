@@ -328,18 +328,36 @@ def roadmap_work(
     item: str,
     revision: str,
     action: Literal[
-        "claim", "renew", "release", "submit", "accept", "return", "verify"
+        "claim",
+        "renew",
+        "release",
+        "submit",
+        "accept",
+        "return",
+        "verify",
+        "acknowledge",
     ],
     ticket: str = "",
     evidence: str = "",
+    reviewers: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Claim an idea for 20 minutes. Pass the ticket for later actions. Use the full
+    """Submit with one or two reviewers. Each must acknowledge then accept or return.
+    Claim an idea for 20 minutes. Pass the ticket for later actions. Use the full
     goal_status revision. Submit and review with concise, non-sensitive evidence."""
     from ayllu_core.coordination.assignments import transition
 
     with mission(thread).transaction() as state:
-        result = transition(state, args.agent, action, item, revision, ticket, evidence)
-    if action in ("claim", "renew"):
+        result = transition(
+            state,
+            args.agent,
+            action,
+            item,
+            revision,
+            ticket,
+            evidence,
+            reviewers=reviewers,
+        )
+    if action in ("claim", "renew", "acknowledge"):
         from ayllu_core.coordination.heartbeat import announce_work
 
         announce_work(team.bus, thread, args.agent, result)

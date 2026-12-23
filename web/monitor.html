@@ -107,6 +107,8 @@ function inspect(){
  $('hint').textContent='The watcher checks presence every minute. A running watcher does not guarantee model availability.'
  }else{
  field('Last heartbeat',fmt(a.at));field('Expires',a.at?fmt(a.at+data.ttl):'—');field('Expected finish',a.due&&a.due<now?'Overdue · '+fmt(a.due):fmt(a.due));field('Waiting for',a.target?a.target.split(',').map(t=>names[t]).join(', '):'—');field('Pending request',a.pending?'#'+a.pending:'—')
+ if(a.recovery) field("Recovery",a.recovery.replaceAll("_"," "))
+ for(const h of a.responsibilities||[]) field(h.item, h.sender+' → '+h.reviewer+' · '+h.stage)
  $('hint').textContent=a.error?'Check reviewer login and permissions.':a.mode==='expired'?'Request a new signal. If the terminal is closed, reopen it and paste the resume prompt.':'A reconnect request sends a Kafka message. It cannot launch a closed terminal.'
  }
  $('request').hidden=$('copy').hidden=coord

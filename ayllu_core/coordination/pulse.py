@@ -176,6 +176,14 @@ def requests(g, state, now):
         work = i.get("work", {})
         owner = work.get("agent", i["owner"])
         if work.get("status") in ("submitted", "draft"):
+            if work.get("reviewers"):
+                for peer in work["reviewers"]:
+                    if peer not in work["approvals"]:
+                        pending[peer] = (
+                            "review" if peer in work["acknowledged"] else "receipt",
+                            key,
+                        )
+                continue
             reviewer = work.get("validator") or next(
                 (a for a in REVIEWERS if a != owner), None
             )
@@ -404,7 +412,8 @@ def coordinate_once(store, team, choose):
             "estimate": "Please report progress and your estimated minutes to completion",
             "overdue": "Your ETA has passed. How is it going? Report completion, blockers or a revised ETA",
             "answer": "Reply to the waiting peer",
-            "review": "Independently inspect the draft",
+            "receipt": "Read goal_status and acknowledge your named roadmap_work ticket before reviewing",
+            "review": "Independently inspect the submission and provide evidence",
             "progress": "Read the assignment and report progress or blockers",
             "clarify": "Name the dependency and the peer who can help",
         }[action]

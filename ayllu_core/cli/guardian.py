@@ -38,10 +38,19 @@ def main():
     parser.add_argument(
         "--recover-unit", action="append", default=[], metavar="ROLE=UNIT"
     )
+    parser.add_argument(
+        "--reconnect-client", action="append", choices=REVIEWERS, default=[]
+    )
     parser.add_argument("--auto-review", action="store_true")
     parser.add_argument("--resume", choices=(*REVIEWERS, "local"))
     parser.add_argument("--monitor", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.reconnect_client and (
+        not args.watch_qwen or args.room != "kafka-demo" or args.recover_unit
+    ):
+        parser.error(
+            "Client check-ins require --watch-qwen in kafka-demo without --recover-unit"
+        )
     if args.operations_plan and not args.candidate_repo:
         parser.error("--operations-plan requires --candidate-repo")
     if args.recover_unit or args.reroute_overdue or args.candidate_repo:
@@ -121,6 +130,16 @@ def main():
                 services["watch"].append("--reroute-overdue")
             for value in args.recover_unit:
                 services["watch"].extend(["--recover-unit", value])
+        if args.reconnect_client:
+            services["reconnect"] = base + [
+                "reconnect",
+                "--thread",
+                args.thread,
+                "--room",
+                args.room,
+            ]
+            for role in args.reconnect_client:
+                services["reconnect"].extend(["--client", role])
         children = {}
         restart = {}
 

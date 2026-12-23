@@ -101,6 +101,8 @@ def install_monitor(app, store, team, port):
                 for name in ("guardian", "watch", "monitor")
             }
             agents = {}
+            from ayllu_core.coordination.assignments import responsibilities
+
             for role in REVIEWERS:
                 peer = c.get("peers", {}).get(role, {})
                 h = c.get("handoffs", {}).get(role, {})
@@ -113,6 +115,8 @@ def install_monitor(app, store, team, port):
                     else "unknown"
                 )
                 agents[role] = {
+                    "recovery": g.get("reconnect", {}).get(role, {}).get("status"),
+                    "responsibilities": responsibilities(g, role),
                     "mode": mode,
                     "at": peer.get("at"),
                     "due": peer.get("due"),

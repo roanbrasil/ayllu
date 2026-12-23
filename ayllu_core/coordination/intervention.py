@@ -59,6 +59,20 @@ def actions(g, now, candidate, stalled):
         if peer.get("mode") in ("waiting", "blocked") and 0 <= now - peer["at"] < TTL:
             edges[role] = set((peer.get("target") or "").split(",")) & set(REVIEWERS)
     result = {}
+    for key, issue in g.get("items", {}).items():
+        job = issue.get("work", {})
+        if job.get("status") != "submitted":
+            continue
+        for peer in job.get("reviewers", []):
+            if peer in job["approvals"]:
+                continue
+            received = job["acknowledged"].get(peer)
+            if now - (received or job["submitted_at"]) >= TTL:
+                step = "review" if received else "receipt"
+                result[f"{step}-{key}-{peer}"] = (
+                    job["agent"],
+                    f"{peer} has an overdue {step} for {key}. Confirm availability and request an update. Preserve the ticket and independent review requirement.",
+                )
     if candidate and candidate["status"] != "aligned":
         if candidate["status"] == "different":
             sha = candidate["commit"][:12]
