@@ -34,3 +34,13 @@ In a separate uncapped spelling probe both engines returned the standard tier. T
 [Routing results](results/routing-results.json) capture the Chaski and LangChain trial history. Both models passed the first three Python operator repairs. Qwen3 consumed 60 tokens per pass and Qwen2.5-Coder consumed 81. The router selected Qwen3 for a fourth repair, which passed. On the ascending ordering task, Qwen2.5-Coder returned the correct letters inside Markdown fences in all three attempts. The strict JSON verifier rejected those responses. This reveals a format sensitivity that would be hidden by scoring only the letters.
 
 Each fixture repeats a single input. The observations describe those inputs and do not measure general programming skill. The comparison excludes the separate four-call debate. Include its overhead before estimating end-to-end savings.
+
+## Cost of a second ballot
+
+[Free-MAD](https://aclanthology.org/2026.findings-acl.1600/) evaluates single-round debate with a different scoring rule. [PACT](https://arxiv.org/abs/2606.05304) studies compact communication of action state. These motivate two separate tests in Ayllu. The first omits a second ballot when initial choices agree. The second filters the inbox before handing events to a model.
+
+In one local Kafka trial using the [jury example](COLLABORATION.md#run-a-separate-jury), Qwen3 4B and Qwen2.5-Coder 7B supplied proposals. Gemma 3 4B and Llama 3.1 8B agreed. The four calls reported 626 input and 220 output tokens. Replaying the frozen proposals and first ballots and running only the two additional reviews used another 575 input and 86 output tokens. The winner stayed the same. Omitting the second round saved 661 of 1,507 reported tokens on this example. Different tokenizers and the absence of a correctness oracle limit interpretation.
+
+A separate replay of 94 Kafka events, cursors 1101 through 1194, compared full JSON with addressed updates for one client. The compact pages contained 32 unique messages and used 11,362 bytes including the larger retry, compared with 36,122 bytes for the full page. This measures serialized context, not Kafka traffic or inference cost. The source conversation is private.
+
+For a controlled evaluation, pair runs by task, model revision and budget. Score all outputs against hidden tests. Include initial agreement on wrong answers, changed verdicts, timeouts and unpriced records. Report tokens per correct acceptance and false approvals together.

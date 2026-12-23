@@ -90,3 +90,35 @@ Expect the operator to change in the first checkout and a clean status in the or
 For parallel work, add entries keyed by codex, claude or gemini. Give each agent a distinct tracked file relative to the repository root. Each configured CLI receives the entire assigned file from the committed HEAD and the goal. Remote providers may charge for those requests. The local path uses Ollama and LangGraph, which saves prompts and responses in .state/graph.db.
 
 Each model proposes a single exact replacement. Ayllu checks that the old text occurs once, parses Python and JSON changes, runs git diff --check, and checks file ownership. Files must be regular UTF-8 text files of at most 32,000 bytes. These checks cannot establish behavioral correctness. A failed check returns exit code 1 and leaves the worktrees available for inspection. A failed agent does not cancel successful peers. The report includes provider usage when available. This command runs locally and does not submit a cluster plan or merge any branch.
+
+## Run a separate jury
+
+Use the jury when the authors should have no vote. This example needs Kafka, Ollama and four installed models. The default authors come from AYLLU_MODEL and AYLLU_PEER. Use a private terminal because the command prints the full review record.
+
+```bash
+./ayllu debate "Suggest one short test for a duplicate message. Use a concrete expected result." \
+  --jury --judge-model gemma3:4b --judge-model llama3.1:8b-instruct-q4_K_M \
+  --broker kafka --room jury-local-smoke --seed 17 \
+  --discussion --economy --token-budget 5000
+```
+
+Select two or three authors and two or three judges. Repeat `--author-model` to replace the default authors. Explicit `--remote` authors and repeated `--judge-client` options send data to external CLIs at the routine tier and may incur charges. The jury calls Ollama or those CLIs directly. The original debate mode without `--jury` keeps mutual voting and AAP 0.1.
+
+Each judge gets opaque labels and a seeded permutation. The private mapping translates choices to zero-based proposal indices. A seed reproduces presentation order, not model output. The chair omits author metadata. Style and self-identifying text can still reveal authorship. A repeated role, duplicate configured model or detected shared resolved model prevents a verdict. Undisclosed aliases and correlated model errors remain possible. A changed model identifier can be an alias expansion. Unknown versions and fallback reasons remain null.
+
+Initial votes stay with the chair. With `--discussion`, judges receive one shuffled set of reasons for a second ballot. These reasons can reveal preferences. With `--economy`, unanimous initial choices skip that round. A final split, abstention, missing vote or timeout returns `needs_review`. The broker receives usage and the aggregate verdict only. The CLI report contains ballots, mappings and dissent. Protect it accordingly. The result cannot approve a release.
+
+To enable the local MCP tool, add both `--jury-model gemma3:4b` and `--jury-model llama3.1:8b-instruct-q4_K_M` to the server startup arguments. Call `private_jury` with a goal, optional discussion flag and token budget. The tool returns a summary without ballots. The operator controls the Ollama endpoint and model list.
+
+## Control context and monitor spend
+
+- Use `inbox_delta(thread="lab", after=0, byte_limit=2048)`. Persist the returned cursor separately per thread and client. Usage, heartbeats and messages addressed to other agents are omitted. On `read_full_after`, retry there with 8192 bytes or fetch the full inbox and consume the indicated event. Never advance past unread evidence. Keep the full stream for monitoring.
+- The jury checks its token budget **between calls**. One turn may exceed it. Missing counts stop further budgeted calls. Each discussion has its own budget. Background workers and other clients have separate consumption.
+- Use `token_summary(thread="lab")` for totals by agent and model. Call `report_tokens` once for a measured external turn only if it was not metered automatically. Never estimate absent counts from message length.
+- Set `AYLLU_RATES_JSON` in each web, MCP or CLI process that displays estimates. Each exact agent/model key maps to input and output USD rates per million tokens. The following values are fictional test data.
+
+```bash
+export AYLLU_RATES_JSON='{"local/gemma3:4b":[1,2]}'
+```
+
+Activity shows the priced subtotal and coverage. Unpriced rows still count toward usage. Estimates use current configured rates, including for historical rows. Cached-input discounts, local electricity, subscription charges and unreported calls are outside the estimate. No billing action occurs.

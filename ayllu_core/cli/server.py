@@ -23,6 +23,12 @@ parser.add_argument(
     action="append",
     default=[],
 )
+parser.add_argument(
+    "--jury-model",
+    action="append",
+    default=[],
+    help="Opt in a local Ollama reviewer for private_jury",
+)
 parser.add_argument("--operations-plan", type=Path)
 parser.add_argument("--candidate-repo", type=Path)
 parser.add_argument("--cluster", action="store_true")
@@ -121,6 +127,14 @@ def inbox(after: int = 0) -> list[dict[str, Any]]:
 
 
 @server.tool()
+def inbox_delta(thread: str, after: int = 0, byte_limit: int = 2048) -> dict[str, Any]:
+    """Read addressed changes. Save after per thread. On read_full_after fetch inbox there before advancing."""
+    from ayllu_core.runtime.harness import compact_inbox
+
+    return compact_inbox(team.bus, args.agent, thread, after, byte_limit)
+
+
+@server.tool()
 def coordinate(
     goal: str, thread: str = "general", summarize: bool = False, economy: bool = False
 ) -> list[dict[str, Any]]:
@@ -144,6 +158,29 @@ def usage() -> list[dict[str, Any]]:
 
 
 @server.tool()
+def token_summary(thread: str | None = None) -> dict[str, Any]:
+    """Summarize reported usage, priced coverage and estimates without returning chat."""
+    from ayllu_core.runtime.meter import summary
+
+    rows = [
+        r for r in team.report()["usage"] if thread is None or r["thread"] == thread
+    ]
+    return {
+        "total": summary(rows),
+        "models": {
+            model: summary([r for r in rows if r["model"] == model])
+            for model in sorted(
+                {r["model"] for r in rows if isinstance(r.get("model"), str)}
+            )
+        },
+        "agents": {
+            a: summary([r for r in rows if r["agent"] == a])
+            for a in sorted({r["agent"] for r in rows})
+        },
+    }
+
+
+@server.tool()
 def recommend(
     kind: Literal["order", "reverse", "patch"] = "order", budget: int | None = None
 ) -> dict[str, Any]:
@@ -161,6 +198,32 @@ def benchmark(
     from ayllu_core.evaluation.trial import adaptive
 
     return adaptive(team, kind, budget)
+
+
+if args.jury_model:
+
+    @server.tool()
+    def private_jury(
+        goal: str, discussion: bool = False, token_budget: int | None = None
+    ) -> dict[str, Any]:
+        """Use operator-selected local reviewers. Return aggregate results only."""
+        from ayllu_core.collaboration.council import LOCAL
+        from ayllu_core.collaboration.jury import jury
+
+        result = jury(
+            team,
+            goal,
+            LOCAL,
+            [("local", m) for m in args.jury_model],
+            discussion=discussion,
+            economy=True,
+            token_budget=token_budget,
+        )
+        return {
+            k: result[k]
+            for k in ("decision", "summary", "usage", "shared_families")
+            if k in result
+        }
 
 
 @server.tool()

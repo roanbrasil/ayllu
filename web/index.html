@@ -118,7 +118,7 @@ footer{text-align:center;padding:22px}a{color:var(--accent)}
 <section id="missions" hidden><h2>Mission control</h2><small>Latest contracts · Select a goal to inspect its events</small><div id="jobs"></div></section><section id="results" hidden><h2>Trial results</h2><table><caption>Recent checks · Includes tokens from failed attempts</caption><thead><tr><th>Model</th><th>Task</th><th>Engine</th><th>Passed</th><th>Tokens / pass</th></tr></thead><tbody id="runs"></tbody></table></section>
 </div><div class="stack">
 <section><h2>Team activity</h2><small>Last event in this view</small><div id="stats"></div></section>
-<section><h2>Token usage</h2><div class="track"><span id="in"></span><span id="out"></span></div><div id="split"></div><div id="tokens"></div><small>Only reported turns are counted.</small></section>
+<section><h2>Token usage</h2><div class="track"><span id="in"></span><span id="out"></span></div><div id="split"></div><div id="tokens"></div><p id="estimate"></p><small>Only reported turns are counted.</small></section>
 <section><h2>Local coordinator</h2><small id="model"></small><p id="verdict" class="muted"></p></section>
 </div></div>
 <footer>Developed by <a href="https://daath.ai">daath.ai</a> · Up to 100 recent events</footer></div></main>
@@ -308,6 +308,10 @@ function render(snapshot){
  el('latest').textContent=events.length?'Latest at '+clock(events.at(-1)):'No messages yet'
  el('people').textContent=new Set(events.map(e=>e.agent)).size
  const sum=(rows,k)=>rows.reduce((s,r)=>s+(r[k]??0),0)
+ const priced=rows=>rows.filter(r=>Number.isFinite(r.estimated_usd))
+ const dollars=rows=>priced(rows).length?'$'+sum(priced(rows),'estimated_usd').toFixed(6):'Unpriced'
+ const missing=usage.filter(r=>r.inputs==null||r.outputs==null).length
+ el('estimate').textContent=usage.length?'Estimated USD · '+dollars(usage)+' · '+priced(usage).length+'/'+usage.length+' records priced · '+missing+' incomplete':''
  const i=sum(usage,'inputs'),o=sum(usage,'outputs')
  el('total').textContent=usage.length?(i+o).toLocaleString():'—'
  el('in').style.width=(100*i/(i+o||1))+'%'
@@ -326,7 +330,7 @@ function render(snapshot){
     const entry=add(el('tokens'),'div','','row')
     const label=add(entry,'small',nameOf(a))
     label.title=[...new Set(rows.map(u=>u.model))].join(', ')
-    add(entry,'strong',(sum(rows,'inputs')+sum(rows,'outputs')).toLocaleString())
+    add(entry,'strong',(sum(rows,'inputs')+sum(rows,'outputs')).toLocaleString()+' · '+dollars(rows))
     add(info,'small',label.title)
   }
  }
