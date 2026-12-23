@@ -33,7 +33,7 @@ class PulseTests(unittest.TestCase):
         )
 
     def test_expiration(self):
-        self.signal("[heartbeat] working")
+        self.signal("[heartbeat] working eta=15m")
         self.assertEqual(requests(self.g, self.state, 3899), {})
         self.assertIn("codex", requests(self.g, self.state, 3900))
         self.assertFalse(self.g["votes"])
@@ -131,3 +131,26 @@ class PulseTests(unittest.TestCase):
         self.assertEqual(self.state["peers"]["gemini"]["target"], "codex")
         self.assertEqual(self.state["peers"]["claude"]["target"], "codex")
         self.assertNotIn("details", str(self.state))
+
+    def test_eta_and_ack(self):
+        self.state["handoffs"] = {"codex": {"cursor": 1, "at": 2900}}
+        self.signal("[heartbeat] working eta=10m", stamp=2900)
+        self.signal("[heartbeat] idle ack=1", "claude")
+        self.signal("[heartbeat] working ack=2")
+        h = self.state["handoffs"]["codex"]
+        self.assertNotIn("ack", h)
+        self.signal("[heartbeat] working ack=1")
+        self.assertEqual(h["ack"], 4)
+        self.assertFalse(requests(self.g, self.state, 3499))
+        self.assertEqual(requests(self.g, self.state, 3500)["codex"][0], "overdue")
+        self.state["prompts"] = {"codex": {"deadline": 3500, "at": 3500}}
+        self.assertFalse(requests(self.g, self.state, 3501))
+        self.signal("[heartbeat] working eta=30m")
+        self.assertFalse(requests(self.g, self.state, 4000))
+        self.signal("[heartbeat] idle")
+        self.assertNotIn("due", self.state["peers"]["codex"])
+
+    def test_missing_estimate(self):
+        self.signal("[heartbeat] working eta=1441m")
+        self.assertFalse(requests(self.g, self.state, 3299))
+        self.assertEqual(requests(self.g, self.state, 3300)["codex"][0], "estimate")

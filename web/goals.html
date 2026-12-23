@@ -61,7 +61,13 @@ function draw(g){
  if(g.coordination){
  const current=pulse&&Date.now()/1000-pulse.at<g.coordination.ttl
  add(card,'small',pulse?(current?pulse.mode+(pulse.target?' → '+pulse.target:''):'Heartbeat expired')+' · '+new Date(pulse.at*1000).toLocaleTimeString():'No heartbeat received',current?'pass':'warn')
- if(sent&&(!pulse||sent>pulse.at))add(card,'small','Update requested · '+new Date(sent*1000).toLocaleTimeString())
+ const h=g.coordination.handoffs?.[a], now=Date.now()/1000
+ if(pulse?.due)add(card,'small',(now>=pulse.due?'ETA passed · ':'Expected · ')+new Date(pulse.due*1000).toLocaleTimeString(),now>=pulse.due?'warn':'')
+ if(h){
+ const age=Math.max(0,Math.floor((now-h.at)/60))
+ add(card,'small',h.sender+' → '+a+' · '+h.action+' #'+h.cursor+' · '+age+'m ago')
+ add(card,'small',h.ack?'Acknowledged #'+h.ack:(age>=15?'Overdue · ':'Pending · ')+'Reply with ack='+h.cursor,h.ack?'pass':'warn')
+ }else if(sent&&(!pulse||sent>pulse.at))add(card,'small','Update requested · '+new Date(sent*1000).toLocaleTimeString())
  }
  const r=g.votes[a]||g.recommendations[a]
  if(r?.generated)add(card,'small','Generated from the mission summary. Independent review still required.')

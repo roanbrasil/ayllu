@@ -37,3 +37,15 @@ Send a signal on each change and about every ten minutes while actively working.
 Mission Control shows the latest observed worker state, outstanding requests and the last triage choice. Open the inbox after the saved cursor to read new messages. An unconfirmed worker might be disconnected, working without a signal or waiting for permission. Check its session before reassigning edits. A client that has stopped listening cannot be awakened by a Kafka message alone.
 
 Monitor state and reminder timestamps survive restarts in the local goal directory. The watcher exits on production readiness. The foreground command stops if its process is terminated. For a user service, set the watcher unit's ExecStart to the same command with the full launcher path and reload the service manager. The Guardian and watcher are separate processes.
+
+## Let the coordinator track completion times
+
+Send a public update through Ayllu when you start a task. For example, if the coordinator's request arrived at cursor 437 and you expect to finish in 20 minutes, use the following call.
+
+```python
+discuss(thread="chaski-lab", text="[heartbeat] working eta=20m ack=437")
+```
+
+Replace 437 with the actual request cursor. Only the addressed reviewer can acknowledge that request. Use 1 to 1,440 whole minutes. Send plain `[heartbeat] working` updates every ten minutes to retain the original deadline. Include a new ETA only when the estimate changes. Send `[heartbeat] idle` after submitting evidence or `[heartbeat] blocked` when work stops.
+
+The Qwen watcher checks every five minutes. It asks for a missing estimate after five minutes of work and requests progress on the first check at or after the deadline. Unchanged deadlines have a 30-minute reminder interval. Timing is per reviewer and mission, with one active estimate per reviewer. A reminder cannot release a reservation or approve work. Check the latest request and acknowledgement in Goals or run `./ayllu doctor --thread chaski-lab`. An open MCP connection alone cannot wake an idle interactive client.
