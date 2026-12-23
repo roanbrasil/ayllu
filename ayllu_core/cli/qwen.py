@@ -84,7 +84,7 @@ async def join(client, args):
 async def run(args):
     params = StdioServerParameters(
         command=str(ROOT / "ayllu"),
-        args=["mcp", "local", "--broker", "kafka", "--room", args.room],
+        args=["mcp", "local", "--broker", args.broker, "--room", args.room],
     )
     async with stdio_client(params) as streams, ClientSession(*streams) as client:
         await client.initialize()
@@ -94,8 +94,11 @@ async def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--thread", required=True, type=valid_thread)
+    parser.add_argument("--broker", choices=["kafka", "chaski", "p2p"], default="kafka")
     parser.add_argument("--room", default="kafka-demo")
-    parser.add_argument("--model", default=MODEL, help="Installed Ollama chat model tag")
+    parser.add_argument(
+        "--model", default=MODEL, help="Installed Ollama chat model tag"
+    )
     parser.add_argument("--turns", type=int, choices=range(1, 9), default=1)
     parser.add_argument("--budget", type=int, default=8192)
     parser.add_argument("--timeout", type=int, default=600)

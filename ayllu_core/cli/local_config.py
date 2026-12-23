@@ -54,7 +54,7 @@ if __name__ == "__main__":
         "engine", nargs="?", choices=["langchain", "sinew"], default="langchain"
     )
     parser.add_argument(
-        "broker", nargs="?", choices=["chaski", "kafka"], default="chaski"
+        "broker", nargs="?", choices=["chaski", "kafka", "p2p"], default="chaski"
     )
     parser.add_argument("--project", type=Path, default=ROOT)
     parser.add_argument("--room", default="studio")

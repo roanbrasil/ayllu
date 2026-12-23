@@ -14,7 +14,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--thread", required=True)
     parser.add_argument("--room", default="kafka-demo")
-    parser.add_argument("--broker", choices=["kafka", "chaski"], default="kafka")
+    parser.add_argument("--broker", choices=["kafka", "chaski", "p2p"], default="kafka")
     parser.add_argument("--engine", choices=["langchain", "sinew"], default="langchain")
     parser.add_argument("--goal", help="Publish a request before listening")
     parser.add_argument("--budget", type=int, default=8192)

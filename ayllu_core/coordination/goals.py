@@ -1,0 +1,238 @@
+"""Local, revision-bound decisions. Kafka is a notification channel, never a voting API."""
+
+import fcntl
+import hashlib
+import json
+import os
+import time
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+from ayllu_core.cli.loop import fingerprint
+from ayllu_core.collaboration.listener import valid_thread
+from ayllu_core.collaboration.workspace import git
+from ayllu_core.runtime.team import STATE
+
+REVIEWERS = ("codex", "gemini", "claude")
+
+
+def digest(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
+
+
+def loop_path(repo, room, thread):
+    key = digest([str(repo), room, thread, os.getenv("KAFKA_BOOTSTRAP")])[:20]
+    return STATE / "loops" / key / "state.json"
+
+
+def required_text(value, limit=800):
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= limit:
+        raise ValueError(f"Expected 1–{limit} characters")
+    return value.strip()
+
+
+def invalidate(g):
+    g.pop("summary", None)
+    g["errors"] = {}
+    g.update(round=uuid.uuid4().hex, votes={}, recommendations={}, attempts={})
+
+
+def log(g, agent, action, text, reason):
+    g["history"].append(
+        {
+            "agent": agent,
+            "action": action,
+            "text": text,
+            "reason": reason,
+            "time": time.time(),
+            "revision": g["revision"],
+        }
+    )
+    # Only a pointer goes to Kafka. The complete discussion is local to this installation.
+    g["pending"].append(
+        {
+            "action": action,
+            "author": agent,
+            "sequence": len(g["history"]),
+            "goal": g["id"],
+        }
+    )
+
+
+def create(repo, thread, prompt, criteria):
+    valid_thread(thread)
+    if not isinstance(criteria, list) or not 1 <= len(criteria) <= 30:
+        raise ValueError("Supply 1–30 acceptance criteria")
+    g = {
+        "id": uuid.uuid4().hex,
+        "project": str(repo),
+        "thread": thread,
+        "prompt": required_text(prompt, 2000),
+        "revision": "",
+        "items": {},
+        "checks": {},
+        "history": [],
+        "pending": [],
+        "errors": {},
+        "clean": False,
+        "live": False,
+    }
+    for n, criterion in enumerate(criteria, 1):
+        g["items"][f"C{n}"] = {
+            "text": required_text(criterion, 400),
+            "owner": "team",
+            "kind": "criterion",
+        }
+    invalidate(g)
+    log(g, "chair", "created", "Mission registered", "All three reviewers required")
+    return g
+
+
+def sync(g, revision, clean, loop):
+    checks = {
+        k: v["status"] if v.get("revision") == revision else "stale"
+        for k, v in loop.get("tasks", {}).items()
+        if not k.startswith("idea-")
+    }
+    signature = digest(
+        [
+            revision,
+            clean,
+            checks,
+            [
+                (k, v.get("signature"))
+                for k, v in sorted(loop.get("tasks", {}).items())
+                if not k.startswith("idea-")
+            ],
+        ]
+    )
+    if signature != g.get("signature"):
+        g.update(
+            revision=revision,
+            clean=clean,
+            checks=checks,
+            signature=signature,
+            errors={},
+        )
+        invalidate(g)
+        for item in g["items"].values():
+            item.pop("resolution", None)
+        log(
+            g,
+            "chair",
+            "snapshot",
+            revision[:12],
+            "Evidence and votes are bound to this snapshot",
+        )
+    for key, item in loop.get("tasks", {}).items():
+        if key.startswith("idea-") and key not in g["items"]:
+            g["items"][key] = {
+                "text": item["goal"],
+                "owner": item["owner"],
+                "kind": "finding",
+            }
+            invalidate(g)
+            log(g, "chair", "finding", key, "Imported from the engineering roadmap")
+    g["live"] = 0 <= time.time() - loop.get("last_poll", 0) < 90
+
+
+def blockers(g):
+    missing = []
+    if not g["live"]:
+        missing.append("Waiting for current validation worker")
+    if not g["clean"]:
+        missing.append("Uncommitted project changes")
+    if not g["checks"] or any(v != "passed" for v in g["checks"].values()):
+        missing.append("Missing or unsuccessful checks")
+    missing.extend(key for key, item in g["items"].items() if "resolution" not in item)
+    return missing
+
+
+def view(g):
+    gaps = blockers(g)
+    ready = not gaps and all(
+        a in g["votes"] and a in g["recommendations"] for a in REVIEWERS
+    )
+    return {
+        **{k: v for k, v in g.items() if k not in ("pending", "attempts")},
+        "blockers": gaps,
+        "status": "production_ready" if ready else "blocked" if gaps else "review",
+        "reviewers": list(REVIEWERS),
+    }
+
+
+def update(g, agent, epoch, action, text, reason, item="", target="team"):
+    if agent not in (*REVIEWERS, "local") or target not in (
+        *REVIEWERS,
+        "local",
+        "team",
+    ):
+        raise ValueError("Unknown role")
+    if epoch != g["round"]:
+        raise ValueError("Stale review. Read goal_status again.")
+    text, reason = required_text(text), required_text(reason)
+    record = {"text": text, "reason": reason, "agent": agent}
+    if action in ("question", "finding", "reject"):
+        item = "R" + str(len(g["history"]) + 1)
+        g["items"][item] = dict(**record, kind=action, owner=target)
+        invalidate(g)
+    elif action == "resolve":
+        issue = g["items"].get(item)
+        if (
+            not issue
+            or issue.get("resolution")
+            or agent not in REVIEWERS
+            or issue.get("agent") == agent
+        ):
+            raise ValueError("A different reviewer must answer an open item")
+        issue["resolution"] = record
+        invalidate(g)
+    elif action == "recommend" and agent in REVIEWERS:
+        g["votes"] = {}
+        g["round"] = uuid.uuid4().hex
+        g["recommendations"][agent] = record
+    elif action == "approve" and agent in REVIEWERS:
+        if blockers(g) or set(g["recommendations"]) != set(REVIEWERS):
+            raise ValueError(
+                "Resolve all blockers and collect three recommendations first"
+            )
+        if agent in g["votes"]:
+            raise ValueError("Already voted")
+        g["votes"][agent] = record
+    else:
+        raise ValueError("Unsupported action for this role")
+    g["errors"].pop(agent, None)
+    log(g, agent, action, (item + " " if item else "") + text, reason)
+
+
+class Goals:
+    def __init__(self, room, thread, root=STATE):
+        self.room, self.thread = room, valid_thread(thread)
+        self.path = (
+            root
+            / "goals"
+            / (digest([room, thread, os.getenv("KAFKA_BOOTSTRAP")]) + ".json")
+        )
+        self.path.parent.mkdir(exist_ok=True, mode=0o700)
+
+    @contextmanager
+    def transaction(self, initial=None):
+        with self.path.with_suffix(".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if self.path.exists():
+                if initial is not None:
+                    raise ValueError("Thread already has a goal")
+                g = json.loads(self.path.read_text())
+            elif initial is not None:
+                g = initial
+            else:
+                raise ValueError("Register a goal first")
+            repo = Path(g["project"])
+            source = loop_path(repo, self.room, self.thread)
+            loop = json.loads(source.read_text()) if source.exists() else {}
+            sync(g, fingerprint(repo), not git(repo, "status", "--porcelain"), loop)
+            yield g
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(g))
+            tmp.replace(self.path)

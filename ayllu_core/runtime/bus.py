@@ -1,4 +1,4 @@
-"""One ordered log per team. Cursors are exclusive for both transports."""
+"""Exclusive cursors. P2P cursors are local to the receiving process."""
 
 import json
 import os
@@ -18,7 +18,11 @@ class Bus:
             raise ValueError("Use a lowercase room slug")
         self.topic = "ayllu-" + room
         self.backend = backend
-        if backend == "chaski":
+        if backend == "p2p":
+            from ayllu_core.runtime.peer import Peer
+
+            self.peer = Peer(self.topic)
+        elif backend == "chaski":
             self.http = httpx.Client(
                 base_url=os.getenv("CHASKI_URL", "http://127.0.0.1:18087"),
                 trust_env=False,
@@ -52,7 +56,7 @@ class Bus:
             finally:
                 admin.close()
         else:
-            raise ValueError("Expected kafka or chaski")
+            raise ValueError("Expected kafka, chaski or p2p")
 
     @cached_property
     def producer(self):
@@ -78,6 +82,8 @@ class Bus:
             "timestamp": time.time(),
         }
         wire = encode_event(event, self.backend)
+        if self.backend == "p2p":
+            return dict(event, cursor=self.peer.publish(wire))
         if self.backend == "chaski":
             result = (
                 self.http.post(
@@ -99,6 +105,8 @@ class Bus:
     def read(self, after=0):
         if after < 0:
             raise ValueError("Negative cursor")
+        if self.backend == "p2p":
+            return self.peer.read(after)
         if self.backend == "chaski":
             rows = (
                 self.http.get(

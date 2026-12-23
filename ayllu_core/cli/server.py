@@ -10,7 +10,7 @@ from ayllu_core.runtime.team import MEMBERS, ROOT, Team
 
 parser = argparse.ArgumentParser()
 parser.add_argument("agent", choices=(*MEMBERS, "web"))
-parser.add_argument("--broker", choices=["kafka", "chaski"], default="chaski")
+parser.add_argument("--broker", choices=["kafka", "chaski", "p2p"], default="chaski")
 parser.add_argument("--engine", choices=["langchain", "sinew"], default="langchain")
 parser.add_argument("--room", default="studio")
 parser.add_argument(
@@ -18,12 +18,29 @@ parser.add_argument(
 )
 parser.add_argument("--cluster", action="store_true")
 parser.add_argument("--port", type=int, default=18787)
+parser.add_argument(
+    "--project", type=Path, help="Trusted project for the Mission Control goals page"
+)
+parser.add_argument("--thread", default="engineering")
+parser.add_argument(
+    "--auto-review",
+    action="store_true",
+    help="Allow external CLI recommendation calls on goal changes",
+)
 args = parser.parse_args()
 team = Team(args.broker, args.room, args.engine)
 server = FastMCP(
     "ayllu-" + args.engine,
     instructions=instructions(args.agent),
 )
+
+
+if args.broker == "p2p":
+
+    @server.tool()
+    def peer_status() -> dict[str, Any]:
+        """List local peer address, Kademlia discoveries and GossipSub subscriptions."""
+        return team.bus.peer.status()
 
 
 @server.tool()
@@ -211,6 +228,61 @@ if args.market:
         return resume(team, config, contract_id)
 
 
+@server.tool()
+def route_work(
+    task: str, reviewer: Literal["codex", "claude", "gemini"], failed_checks: int = 0
+) -> dict[str, Any]:
+    """Select a local operator or provider tier without starting inference."""
+    import os
+
+    from ayllu_core.coordination.goal_worker import capacity, route_task
+
+    if not task.strip() or len(task) > 1500 or failed_checks < 0:
+        raise ValueError("Use a short task and nonnegative failure count")
+    return route_task(
+        task,
+        reviewer,
+        capacity(),
+        advanced=os.getenv("AYLLU_ADVANCED") == "1",
+        failures=failed_checks,
+    )
+
+
+def mission(thread):
+    from ayllu_core.coordination.goals import Goals
+
+    if args.broker != "kafka":
+        raise ValueError("Goals currently require Kafka")
+    return Goals(args.room, thread)
+
+
+@server.tool()
+def goal_status(thread: str) -> dict[str, Any]:
+    """Read this installation's project, evidence, open questions and review round."""
+    from ayllu_core.coordination.goals import view
+
+    with mission(thread).transaction() as state:
+        return view(state)
+
+
+@server.tool()
+def goal_review(
+    thread: str,
+    epoch: str,
+    action: Literal["question", "finding", "resolve", "recommend", "approve", "reject"],
+    text: str,
+    reason: str,
+    item: str = "",
+    target: str = "team",
+) -> dict[str, Any]:
+    """Use the latest goal_status round as epoch. Include evidence in reason. Never include sensitive details."""
+    from ayllu_core.coordination.goals import update, view
+
+    with mission(thread).transaction() as state:
+        update(state, args.agent, epoch, action, text, reason, item, target)
+        return view(state)
+
+
 @server.prompt()
 def collaborate(goal: str) -> str:
     return f"Use Ayllu coordinate for this goal: {goal}. Read inbox, review your assignment and discuss your proposal. Wait for user approval before changing files."
@@ -224,6 +296,57 @@ def web():
 
     app = FastAPI()
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+    if args.project:
+        from threading import Thread
+
+        from ayllu_core.collaboration.workspace import git
+        from ayllu_core.coordination.goal_worker import monitor
+        from ayllu_core.coordination.goals import create, view
+
+        project = Path(git(args.project, "rev-parse", "--show-toplevel")).resolve()
+        store = mission(args.thread)
+        if store.path.exists():
+            with store.transaction() as current:
+                if current["project"] != str(project):
+                    raise ValueError("Use a new thread for this project")
+        Thread(
+            target=monitor, args=(team, store, args.auto_review), daemon=True
+        ).start()
+
+        @app.get("/goals")
+        def goals_page():
+            return FileResponse(ROOT / "web/goals.html")
+
+        @app.get("/goal")
+        def goal_data():
+            info = {
+                "project": str(project),
+                "thread": args.thread,
+                "room": args.room,
+                "auto": args.auto_review,
+            }
+            if store.path.exists():
+                with store.transaction() as state:
+                    info["goal"] = view(state)
+            return info
+
+        @app.post("/goal")
+        def set_goal(payload: dict, origin: str = Header(), x_ayllu: str = Header()):
+            if (
+                origin
+                not in {f"http://{h}:{args.port}" for h in ("localhost", "127.0.0.1")}
+                or x_ayllu != "goal"
+            ):
+                raise HTTPException(403)
+            try:
+                initial = create(
+                    project, args.thread, payload.get("prompt"), payload.get("criteria")
+                )
+                with store.transaction(initial) as state:
+                    return view(state)
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from exc
 
     @app.get("/")
     def index():
@@ -264,7 +387,7 @@ def web():
 
     @app.get("/state")
     def state():
-        return team.report()
+        return dict(team.report(), goals=bool(args.project))
 
     uvicorn.run(app, host="127.0.0.1", port=args.port)
 

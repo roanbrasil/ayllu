@@ -183,7 +183,9 @@ async def cycle(client, args, store, state, jobs):
     for item in state["tasks"].values():
         if item["status"] != "proposed" or item.get("searched") == cache_key:
             continue
-        hits = await asyncio.to_thread(rank_verified, evidence[:50], item["goal"])
+        hits = await asyncio.to_thread(
+            rank_verified, evidence[:50], item["goal"], [store.parent.name, revision]
+        )
         if hits and hits[0]["score"] >= 0.75:
             item["related"] = hits[0]["key"]
         else:

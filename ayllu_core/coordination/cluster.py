@@ -215,7 +215,7 @@ class Cluster:
             "" if semantic else search,
             50 if semantic else 10,
         )
-        return rank_verified(rows, search.strip()) if semantic else rows
+        return rank_verified(rows, search.strip(), [self.room, kind]) if semantic else rows
 
     def routes(self):
         from ayllu_core.collaboration.council import LOCAL

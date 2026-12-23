@@ -3,6 +3,7 @@
 import math
 import os
 import re
+import sqlite3
 
 import httpx
 
@@ -33,14 +34,27 @@ def _unit(vector, width):
     return [v / norm for v in vector]
 
 
-def similarity(query, descriptions):
+def similarity(query, descriptions, scope=None):
     if not descriptions or not query.strip():
         return [], "keywords"
     texts = [query[:1500], *(s[:1500] for s in descriptions)]
     model = os.getenv("AYLLU_EMBED", "bge-m3")
     if model != "off":
         try:
-            vectors = _embed(texts, model)
+            if scope:
+                from ayllu_core.collaboration.vector_cache import (
+                    vectors as cache_vectors,
+                )
+                from ayllu_core.runtime.team import STATE
+
+                try:
+                    vectors = cache_vectors(
+                        STATE / "embeddings.db", scope, model, texts, _embed, _unit
+                    )
+                except sqlite3.Error:
+                    vectors = _embed(texts, model)
+            else:
+                vectors = _embed(texts, model)
             if not isinstance(vectors, list) or len(vectors) != len(texts):
                 raise ValueError("Incomplete embedding batch")
             q, *rest = [_unit(v, len(vectors[0])) for v in vectors]
@@ -53,8 +67,8 @@ def similarity(query, descriptions):
     ], "keywords"
 
 
-def rank_verified(rows, query):
-    scores, method = similarity(query, [row["goal"] for row in rows])
+def rank_verified(rows, query, scope=None):
+    scores, method = similarity(query, [row["goal"] for row in rows], scope)
     ranked = sorted(zip(scores, rows), key=lambda pair: pair[0], reverse=True)
     return [
         dict(row, score=round(score, 4), method=method)

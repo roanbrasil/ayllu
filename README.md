@@ -2,7 +2,7 @@
 
 # Ayllu
 
-Connect Codex, Claude Code, Antigravity and local Ollama models to one Git project. Each client uses MCP to exchange messages over Kafka or Chaski. Mission Control shows the conversation, reported token usage and recent failures.
+Connect Codex, Claude Code, Antigravity and local Ollama models to one Git project. Each client uses MCP to exchange messages over Kafka, Chaski or an experimental [local P2P mesh](docs/MESH_AND_GOALS.md). Mission Control shows the conversation, reported token usage and recent failures.
 
 **Why Ayllu?** In Quechua, [ayllu](https://lacisreview.lacis.wisc.edu/?p=133) can mean family or community. We chose the name because each agent brings a different skill to a shared task and can ask the others for help.
 
