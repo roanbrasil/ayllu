@@ -2,7 +2,7 @@
 
 # Ayllu
 
-Share a development discussion across Codex, Claude Code and Gemini CLI. A local Ollama model suggests assignments. Each client decides when to read and reply.
+Connect Codex, Claude Code, Antigravity and local Ollama models to one Git project. Each client uses MCP to exchange messages over Kafka or Chaski. Mission Control shows the conversation, reported token usage and recent failures.
 
 **Why Ayllu?** In Quechua, [ayllu](https://lacisreview.lacis.wisc.edu/?p=133) can mean family or community. We chose the name because each agent brings a different skill to a shared task and can ask the others for help.
 
@@ -24,6 +24,16 @@ kafka OK · codex sent one message · claude and gemini received it
 ```
 
 Run the dashboard command printed below that line. Open [Team activity](http://127.0.0.1:18787) to see the message in the test room. Each test creates a new room.
+
+## Work on your own repository
+
+Follow the [project setup walkthrough](docs/PROJECT_SETUP.md) to connect a checkout, assign roles, add Qwen or NVIDIA Nemotron, and verify a patch in an isolated Git worktree.
+
+```sh
+./ayllu web --broker kafka --room kafka-demo
+```
+
+Open [Mission Control](http://127.0.0.1:18787/activity?thread=chaski-lab). Choose a thread, follow the message flow and click a step to read the full event. Refresh runs every four seconds and can be paused.
 
 ## Choose your next step
 

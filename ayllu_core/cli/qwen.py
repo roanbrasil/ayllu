@@ -61,14 +61,14 @@ async def join(client, args):
         if len(prompt.encode()) + 512 > remaining:
             raise RuntimeError("Insufficient budget")
         response = await asyncio.to_thread(
-            infer, "langchain", uuid.uuid4().hex, prompt, MODEL
+            infer, "langchain", uuid.uuid4().hex, prompt, args.model
         )
         usage = response["usage"]
         inputs, outputs = usage["input_tokens"], usage["output_tokens"]
         await tool(
             client,
             "report_tokens",
-            model=MODEL,
+            model=args.model,
             inputs=inputs,
             outputs=outputs,
             thread=args.thread,
@@ -95,6 +95,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--thread", required=True, type=valid_thread)
     parser.add_argument("--room", default="kafka-demo")
+    parser.add_argument("--model", default=MODEL, help="Installed Ollama chat model tag")
     parser.add_argument("--turns", type=int, choices=range(1, 9), default=1)
     parser.add_argument("--budget", type=int, default=8192)
     parser.add_argument("--timeout", type=int, default=600)

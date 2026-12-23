@@ -35,7 +35,7 @@ def submit(team, agent, goal, thread):
 
 
 def claim(path, key, thread, event_id):
-    with closing(sqlite3.connect(path)) as db, db:
+    with closing(sqlite3.connect(path, timeout=30)) as db, db:
         db.execute("""CREATE TABLE IF NOT EXISTS discussions(
             room TEXT, thread TEXT, event TEXT, PRIMARY KEY(room,thread), UNIQUE(room,event))""")
         return (

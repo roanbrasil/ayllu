@@ -28,6 +28,7 @@ def langchain_node(state):
 
     result = ChatOllama(
         model=state["model"],
+        **({"reasoning": False} if state["model"].startswith("nemotron-3-nano") else {}),
         base_url=os.getenv("OLLAMA_HOST"),
         num_thread=int(os.getenv("AYLLU_THREADS","0")) or None,
         temperature=0,
