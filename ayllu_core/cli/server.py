@@ -257,6 +257,32 @@ def mission(thread):
 
 
 @server.tool()
+def mission_heartbeat(
+    thread: str,
+    mode: Literal["working", "waiting", "blocked", "idle"],
+    eta_minutes: int | None = None,
+    peer: Literal["codex", "claude", "gemini"] | None = None,
+    ack: int | None = None,
+) -> dict[str, Any]:
+    """Publish your Kafka mission status. Optionally confirm the request cursor you read.
+    Renew every ten minutes during work. This does not renew the task lease."""
+    from ayllu_core.coordination.heartbeat import publish
+
+    with mission(thread).transaction() as state:
+        request = state.get("coordination", {}).get("handoffs", {}).get(args.agent)
+    return publish(
+        team.bus,
+        thread,
+        args.agent,
+        mode,
+        eta_minutes=eta_minutes,
+        peer=peer,
+        ack=ack,
+        request=request,
+    )
+
+
+@server.tool()
 def goal_status(thread: str) -> dict[str, Any]:
     """Read this installation's project, evidence, open questions and review round."""
     from ayllu_core.coordination.goals import view
@@ -271,7 +297,12 @@ def roadmap_next(thread: str, revision: str) -> dict[str, Any]:
     from ayllu_core.coordination.assignments import next_assignment
 
     with mission(thread).transaction() as state:
-        return next_assignment(state, args.agent, revision)
+        result = next_assignment(state, args.agent, revision)
+    if result.get("item"):
+        from ayllu_core.coordination.heartbeat import announce_work
+
+        announce_work(team.bus, thread, args.agent, result)
+    return result
 
 
 @server.tool()
@@ -296,7 +327,9 @@ def roadmap_work(
     thread: str,
     item: str,
     revision: str,
-    action: Literal["claim", "renew", "release", "submit", "accept", "return", "verify"],
+    action: Literal[
+        "claim", "renew", "release", "submit", "accept", "return", "verify"
+    ],
     ticket: str = "",
     evidence: str = "",
 ) -> dict[str, Any]:
@@ -305,7 +338,12 @@ def roadmap_work(
     from ayllu_core.coordination.assignments import transition
 
     with mission(thread).transaction() as state:
-        return transition(state, args.agent, action, item, revision, ticket, evidence)
+        result = transition(state, args.agent, action, item, revision, ticket, evidence)
+    if action in ("claim", "renew"):
+        from ayllu_core.coordination.heartbeat import announce_work
+
+        announce_work(team.bus, thread, args.agent, result)
+    return result
 
 
 @server.tool()

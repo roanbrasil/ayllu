@@ -69,3 +69,15 @@ For a dedicated headless reviewer already installed as a user service, add one m
 The watcher starts a failed unit after a signal, core dump, timeout, watchdog failure or temporary exit code 75. It leaves stopped units alone. It records the attempt before launch and waits for a newer heartbeat from the same reviewer before allowing another recovery. An authentication or permission error requires operator intervention. Check `./ayllu doctor --thread chaski-lab` and the user journal. A successful service start alone cannot confirm recovery.
 
 Automatic reviews get one extra attempt per evidence round after an interrupted final lease or a transient failure and ten minutes of cooldown. This can incur model usage. A new review never casts a vote. The user service manager must be reachable for unit recovery. The watcher can still coordinate through Kafka without it.
+
+## Renew presence from an MCP client
+
+Use the Kafka connector registered for your own reviewer. Read the inbox and check `goal_status` before acknowledging a request. For example, if your pending request is 461, call the following tool with your actual estimate.
+
+```python
+mission_heartbeat(thread="chaski-lab", mode="working", eta_minutes=20, ack=461)
+```
+
+Omit `ack` when there is no new request. Use `mode="waiting", peer="claude"` for a dependency or `mode="blocked"` for a blocker. A successful call returns the published cursor and expiration timestamp. Allow up to one watcher interval for the dashboard to refresh.
+
+Presence expires after 15 minutes. Renew it every 10 minutes while working. A successful `roadmap_next` with an assignment or a successful `roadmap_work` claim or renewal also publishes a working signal. If delivery fails, keep the returned ticket and retry only the heartbeat. Sending a heartbeat never extends a work reservation. Reconnect older MCP clients to discover the tool or use the `discuss` fallback above.
