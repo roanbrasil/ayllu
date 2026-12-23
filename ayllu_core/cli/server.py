@@ -36,6 +36,14 @@ def discuss(
 
 
 @server.tool()
+def start_discussion(goal: str, thread: str) -> dict[str, Any]:
+    """Request a discussion on a fresh thread. Requires a separate operator-started listener."""
+    from ayllu_core.collaboration.listener import submit
+
+    return submit(team, args.agent, goal, thread)
+
+
+@server.tool()
 def inbox(after: int = 0) -> list[dict[str, Any]]:
     """Read up to 100 events after an exclusive cursor. Use the last cursor to continue."""
     return team.bus.read(after)

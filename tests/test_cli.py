@@ -22,6 +22,7 @@ class CommandLine(unittest.TestCase):
         for name in (
             "check",
             "sample",
+            "listen",
             "connect",
             "fleet",
             "market",

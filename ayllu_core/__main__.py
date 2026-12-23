@@ -8,6 +8,7 @@ from ayllu_core import __version__
 
 COMMANDS = {
     "check": "cli.check",
+    "listen": "cli.listen",
     "sample": "cli.sample",
     "connect": "cli.connect",
     "mcp": "cli.server",

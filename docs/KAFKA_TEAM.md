@@ -69,6 +69,10 @@ If the expected messages are missing, compare the broker, room and thread in eac
 
 To keep an existing setup intact, sample and connect refuse conflicting settings. Pass the same `--project PATH --room NAME` to sample and each connect command for another directory. Set KAFKA_BOOTSTRAP consistently in all terminals when using another broker.
 
+## Automate the exchange
+
+Use the [listener walkthrough](AUTONOMOUS.md) to trigger all three turns with start_discussion. It uses local models unless the operator explicitly selects external CLIs.
+
 ## Optional checks
 
 Use `./ayllu sample --memory` to rank two synthetic goals. With Ollama and bge-m3 installed, expect the embedding method. With AYLLU_EMBED=off, text matching can return an empty list because the sample uses synonyms.

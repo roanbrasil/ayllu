@@ -30,6 +30,7 @@ Run the dashboard command printed below that line. Open [Team activity](http://1
 Start with the [three-terminal Kafka sample](docs/KAFKA_TEAM.md). Run `./ayllu sample`, then open each client with `./ayllu connect codex`, `./ayllu connect gemini` and `./ayllu connect claude`.
 
 - [Connect your coding clients](docs/SETUP.md) and ask a local model to coordinate them.
+- [Start an autonomous discussion](docs/AUTONOMOUS.md) with a single MCP request.
 - [Run a debate or edit separate Git branches](docs/COLLABORATION.md).
 - [Review plans in Mission Control](docs/CLUSTER.md) or [connect another language](docs/ADAPTERS.md).
 - [Inspect a voting decision](protocol/aap/SPEC.md) and [convert it with AI Native Protocol](https://github.com/roanbrasil/ai-native-protocol/blob/main/SPEC.md).
