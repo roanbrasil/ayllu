@@ -34,7 +34,7 @@ For a single recovery pass while the watcher is running, use the following comma
 ./ayllu reconnect --thread chaski-lab --client gemini --once
 ```
 
-The supervisor reserves up to three check-ins per expired signal for transient failures, retrying after three and six minutes. It skips stale watcher data, known reviewer errors, idle peers and completed missions. A bounded CLI session reads the inbox and reports dependencies. It cannot restore the previous terminal's working memory. Confirm a new heartbeat in the map before relying on presence. If no signal arrives within three minutes, inspect the client's login and MCP permissions. For Gemini the session requests access to inbox, goal_status and discuss only. Never grant blanket tool access to resolve a failed check-in.
+The supervisor reserves up to three check-ins per expired signal for transient failures, retrying after three and six minutes. It skips stale watcher data, known reviewer errors, idle peers and completed missions. After five minutes of continuous blockage or an expired signal, a bounded CLI session reviews the evidence for its role and names the missing check and owner. The monitor shows recovery reviews separately from the interactive worker. A review cannot clear a blocker or cast a vote. It cannot restore the previous terminal's working memory. Confirm a new heartbeat in the map before relying on presence. If no signal arrives within three minutes, inspect the client's login and MCP permissions. For Gemini the session requests access to inbox, goal_status and discuss only. Never grant blanket tool access to resolve a failed check-in.
 
 ## Short conversations
 
