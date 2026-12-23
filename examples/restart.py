@@ -55,7 +55,9 @@ os.execvp("ruby",["ruby","examples/verify.rb"])
         target.write_text(json.dumps(config))
         cmd = [
             sys.executable,
-            "market.py",
+            "-m",
+            "ayllu_core",
+            "market",
             str(target),
             "--broker",
             backend,

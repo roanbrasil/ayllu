@@ -14,7 +14,7 @@ cargo test --locked --manifest-path protocol/aap/Cargo.toml
 For a fresh decision, start the broker and both [local models](../../docs/COLLABORATION.md). Run the following commands separately. The first exits with 1 when review is required. The validator accepts a correctly reported disagreement.
 
 ```sh
-.venv/bin/python debate.py "Should we cap delivery retries?" --aap > decision.json
+./ayllu debate "Should we cap delivery retries?" --aap > decision.json
 cargo run --locked --manifest-path protocol/aap/Cargo.toml < decision.json
 ```
 

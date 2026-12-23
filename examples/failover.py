@@ -53,7 +53,9 @@ subprocess.run(sys.argv[2:],input=json.dumps(req).encode(),check=True)
             processes[name] = subprocess.Popen(
                 [
                     sys.executable,
-                    "fleet.py",
+                    "-m",
+                    "ayllu_core",
+                    "fleet",
                     role,
                     name,
                     "--broker",

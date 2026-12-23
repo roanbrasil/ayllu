@@ -4,12 +4,12 @@ Ayllu's coordinator runs on Python and Linux. Participants can use any runtime t
 
 ## First contract
 
-Start Chaski using the [setup guide](../README.md). From the repository root, use Go 1.18+, Node.js 18+ and Ruby 3+ to run the included adapters.
+Start Chaski using the [setup guide](SETUP.md). From the repository root, use Go 1.18+, Node.js 18+ and Ruby 3+ to run the included adapters.
 
 ```sh
 mkdir -p .state
 go build -o .state/go-worker examples/worker.go
-AYLLU_EMBED=off .venv/bin/python market.py examples/team.json - < examples/job.json
+AYLLU_EMBED=off ./ayllu market examples/team.json - < examples/job.json
 ```
 
 The result contains the contract ID, worker, status and accepted artifact. Exit status zero means the independent verifier passed. Select the goal in [Mission control](http://127.0.0.1:18787) to inspect bids, reviews and the final decision. Use the same broker and room for the dashboard and runner.
@@ -42,8 +42,8 @@ A worker failure or negative verdict permits one retry with the next highest bid
 Run these commands on the original host from the same project directory. Match the original broker, room and adapter configuration. For Kafka include `--broker kafka`. Replace JOB_ID with the ID in the pending list.
 
 ```sh
-.venv/bin/python market.py examples/team.json --pending
-.venv/bin/python market.py examples/team.json --resume JOB_ID
+./ayllu market examples/team.json --pending
+./ayllu market examples/team.json --resume JOB_ID
 ```
 
 With a market-enabled MCP server, ask “Use pending_contracts to list unfinished work. Resume JOB_ID with resume_contract.” An active coordinator holds a local file lock. A second coordinator cannot resume that contract while the lock is held.

@@ -17,8 +17,10 @@ def main():
         ["coordinator", "south"],
         ["monitor"],
     ]
-    commands = [[sys.executable, "fleet.py", *s] for s in services]
-    commands.append([sys.executable, "ayllu.py", "web", "--cluster", "--port", "18788"])
+    commands = [[sys.executable, "-m", "ayllu_core", "fleet", *s] for s in services]
+    commands.append(
+        [sys.executable, "-m", "ayllu_core", "web", "--cluster", "--port", "18788"]
+    )
     stopped = False
 
     def shutdown(*_):

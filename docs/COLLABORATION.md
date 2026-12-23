@@ -1,6 +1,6 @@
 # Local collaboration lab
 
-Start the brokers and the MCP server using the [setup guide](../README.md). Restart existing MCP clients to discover the new tools. Install the second model with `ollama pull qwen2.5-coder:7b` or set AYLLU_PEER to another local tag. AYLLU_MODEL selects the first model.
+Start the brokers and the MCP server using the [setup guide](SETUP.md). Restart existing MCP clients to discover the new tools. Install the second model with `ollama pull qwen2.5-coder:7b` or set AYLLU_PEER to another local tag. AYLLU_MODEL selects the first model.
 
 ## Discuss a design
 
@@ -13,7 +13,7 @@ Call the MCP debate tool with `consensus=true` for six local calls. Each model w
 Run the same discussion from the repository root with a running broker.
 
 ```sh
-.venv/bin/python debate.py "How should a worker handle a duplicate delivery?" --room design
+./ayllu debate "How should a worker handle a duplicate delivery?" --room design
 ```
 
 To use two or three external clients, explicitly append `--remote codex claude gemini`. Each participant makes three calls using its routine model. These calls send the goal and discussion to the selected providers and can incur charges. The MCP tool stays local. The CLI prints a report with participant labels, drafts, revisions and votes. Exit code 0 indicates agreement. Review the thread in Activity for token counts and failures. No branch changes or approvals follow a vote.
@@ -24,10 +24,10 @@ Run this from the Ayllu directory in Bash. Each invocation uses a fresh trial ID
 
 ```bash
 for i in 1 2 3; do
-  .venv/bin/python trial.py --kind patch
-  .venv/bin/python trial.py --kind patch --peer
+  ./ayllu trial --kind patch
+  ./ayllu trial --kind patch --peer
 done
-.venv/bin/python trial.py --kind patch --auto --budget 150
+./ayllu trial --kind patch --auto --budget 150
 ```
 
 The equivalent prompts after collecting evidence are “Use Ayllu recommend for kind patch with budget 150” and “Use Ayllu benchmark for kind patch with budget 150.” Only benchmark launches a model. It chooses among local models. Recommendation may include explicitly tested remote routine aliases. Their scores refer to the requested route, which may resolve to different provider models over time.
@@ -51,13 +51,13 @@ Candidates qualify after three attempts and at least one pass. Rank by (passes +
 ## Isolate concurrent work
 
 ```bash
-.venv/bin/python workspace.py docs-review codex claude --repo /path/to/repo
+./ayllu workspace docs-review codex claude --repo /path/to/repo
 ```
 
 Each member gets a branch and a checkout outside the source tree, starting at the same committed HEAD. Open each client in its assigned path. Uncommitted files stay in the original checkout. Save the printed base commit, then check for overlaps.
 
 ```bash
-.venv/bin/python workspace.py docs-review codex claude --repo /path/to/repo --check BASE_COMMIT
+./ayllu workspace docs-review codex claude --repo /path/to/repo --check BASE_COMMIT
 ```
 
 An empty object means no shared changed paths. Exit status 1 indicates overlapping paths. The check includes commits, staged and unstaged changes, deletions and non-ignored untracked files. It cannot detect incompatible interfaces in different files. Review and merge manually. Git worktrees share repository metadata and do not sandbox running processes. If creation stops partway through, inspect git worktree list before retrying.
@@ -80,7 +80,7 @@ cat > "$demo/jobs.json" <<'JSON'
   }
 }
 JSON
-.venv/bin/python engineering.py addition "$demo/jobs.json" --repo "$demo/calculator"
+./ayllu engineering addition "$demo/jobs.json" --repo "$demo/calculator"
 git -C "$demo/calculator-ayllu/addition/local" diff
 git -C "$demo/calculator" status --short
 ```

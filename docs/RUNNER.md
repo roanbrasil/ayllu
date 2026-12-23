@@ -4,8 +4,8 @@ Run commands from the Ayllu directory. Start with a local check. The Python veri
 
 ```sh
 .venv/bin/python -m unittest -v tests.test_workers
-.venv/bin/python trial.py --engine langchain --broker chaski
-.venv/bin/python trial.py --engine sinew --broker kafka
+./ayllu trial --engine langchain --broker chaski
+./ayllu trial --engine sinew --broker kafka
 ```
 
 Filter the dashboard by the printed thread ID. Run the dashboard on the same broker as the test. The check count uses the last 100 non-usage events in the room. Token totals cover retained usage records, including earlier events.
@@ -15,8 +15,8 @@ Filter the dashboard by the printed thread ID. Run the dashboard on the same bro
 List assignments, copy the ID you want, then inspect the outgoing prompt and model.
 
 ```sh
-.venv/bin/python dispatch.py
-.venv/bin/python dispatch.py ASSIGNMENT_ID
+./ayllu dispatch
+./ayllu dispatch ASSIGNMENT_ID
 ```
 
 The preview prints a digest. To authorize one remote CLI attempt, rerun the preview command with the printed `--approve DIGEST`. Use the same broker and room in each command. The digest binds the preview to the job. Anyone with shell access can compute it. It provides no user authentication.
@@ -27,7 +27,7 @@ The process starts in an empty temporary directory and receives the assignment t
 
 ## Compare providers
 
-An explicit `trial.py --remote claude`, `--remote codex` or `--remote gemini` sends the synthetic challenge using the routine alias from policy.json. Each invocation starts a fresh trial and can incur charges. Check aliases for your account first.
+An explicit `./ayllu trial --remote claude`, `--remote codex` or `--remote gemini` sends the synthetic challenge using the routine alias from policy.json. Each invocation starts a fresh trial and can incur charges. Check aliases for your account first.
 
 The adapters parse Claude result JSON, Gemini response JSON and Codex JSON lines. Requested model and reported model are separate. Missing counts are unknown. Counts use provider input and output fields without adding separate cache or reasoning counters. They are unsuitable for billing comparisons. Avoid manual reports for runner calls already recorded automatically.
 
