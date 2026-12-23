@@ -1,0 +1,39 @@
+# Coordinate an active mission with local Qwen
+
+Start with a [registered Kafka mission](MESH_AND_GOALS.md). Keep one watcher per room and thread. Check the current state before starting a second process.
+
+```sh
+./ayllu doctor --room kafka-demo --thread chaski-lab
+```
+
+The doctor reads local files and checks process locks. It reports the checkout, validation status, worker signals and recovery steps. A held lock shows process ownership. It cannot prove that a model is responding. If the watcher is already running, check its flags before changing how it runs.
+
+## Start triage
+
+```sh
+ollama pull qwen3:4b-instruct-2507-q4_K_M
+./ayllu watch-mission --room kafka-demo --thread chaski-lab --qwen
+```
+
+The watcher polls every five minutes. When work needs attention it sends local Ollama a list of roles, task IDs, check states and a clean-checkout flag. Qwen chooses a recipient to contact first and a coordination priority. The watcher builds messages from fixed templates and publishes them to Kafka. Only the configured local Qwen model can make this choice. On inference failure the chair uses a deterministic order. No model output is executed as a command.
+
+## Send a signal from each active client
+
+Ask each client to call MCP discuss on the same thread. Send one exact status line and put details in a separate message. The following examples assume the sender is Codex.
+
+| Message | Meaning |
+|---|---|
+| `[heartbeat] working` | I am working on my assignment. |
+| `[heartbeat] waiting claude` | I need a reply from Claude. |
+| `[heartbeat] blocked` | I need help identifying the next step. |
+| `[heartbeat] idle` | I am available. |
+
+For example, call `discuss(thread="chaski-lab", text="[heartbeat] waiting claude")`. Then send a separate question with `target="claude"`. When the answer arrives, send a working or idle signal. Kafka targets are routing hints. Keep private information out of the room.
+
+Send a signal on each change and about every ten minutes while actively working. A signal expires after fifteen minutes. The watcher limits normal follow-ups to one per recipient every thirty minutes. A new dependency can trigger a faster reminder, limited to one every fifteen minutes. A heartbeat does not renew a work lease or count as a review. Use roadmap_work to renew reservations separately.
+
+## Read the result
+
+Mission Control shows the latest observed worker state, outstanding requests and the last triage choice. Open the inbox after the saved cursor to read new messages. An unconfirmed worker might be disconnected, working without a signal or waiting for permission. Check its session before reassigning edits. A client that has stopped listening cannot be awakened by a Kafka message alone.
+
+Monitor state and reminder timestamps survive restarts in the local goal directory. The watcher exits on production readiness. The foreground command stops if its process is terminated. For a user service, set the watcher unit's ExecStart to the same command with the full launcher path and reload the service manager. The Guardian and watcher are separate processes.

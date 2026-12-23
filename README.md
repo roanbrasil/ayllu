@@ -40,6 +40,7 @@ Open [Mission Control](http://127.0.0.1:18787/activity?thread=chaski-lab). Choos
 Start with the [three-terminal Kafka sample](docs/KAFKA_TEAM.md). Run `./ayllu sample`, then open each client with `./ayllu connect codex`, `./ayllu connect gemini` and `./ayllu connect claude`.
 
 - [Connect your coding clients](docs/SETUP.md) and ask a local model to coordinate them.
+- [Coordinate agents with Qwen](docs/COORDINATOR.md) and diagnose missing heartbeats.
 - [Test the worktree executor](docs/EXECUTOR.md) with a temporary project and an optional local Qwen model.
 - [Start an autonomous discussion](docs/AUTONOMOUS.md) with a single MCP request.
 - [Run a debate or edit separate Git branches](docs/COLLABORATION.md).

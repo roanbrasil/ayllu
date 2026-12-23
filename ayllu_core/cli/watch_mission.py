@@ -143,6 +143,11 @@ def main():
     parser.add_argument("--room", default="kafka-demo")
     parser.add_argument("--thread", required=True)
     parser.add_argument("--notify", action="store_true")
+    parser.add_argument(
+        "--qwen",
+        action="store_true",
+        help="Coordinate explicit heartbeats and send targeted Kafka requests",
+    )
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     store = Goals(args.room, args.thread)
@@ -150,10 +155,18 @@ def main():
         parser.error("Register a goal first")
     with store.path.with_suffix(".watch").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        team = None
         while True:
             try:
-                if tick(store, args.notify):
+                if tick(store, args.notify and not args.qwen):
                     return
+                if args.qwen:
+                    from ayllu_core.coordination.pulse import coordinate
+                    from ayllu_core.runtime.team import Team
+
+                    if team is None:
+                        team = Team("kafka", store.room, "langchain")
+                    coordinate(store, team)
             except Exception as error:
                 print("Health check failed", type(error).__name__, flush=True)
                 if args.once:
