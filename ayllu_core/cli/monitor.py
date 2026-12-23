@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict
 
 from ayllu_core.cli.doctor import held
 from ayllu_core.coordination.goals import REVIEWERS, view
+from ayllu_core.coordination.next_steps import next_steps
 from ayllu_core.coordination.pulse import TTL, ingest
 from ayllu_core.runtime.team import ROOT
 
@@ -129,6 +130,7 @@ def install_monitor(app, store, team, port):
                     "error": bool(g["errors"].get(role)),
                 }
             return {
+                "plan": next_steps(g),
                 "thread": store.thread,
                 "room": store.room,
                 "commit": g.get("commit", ""),

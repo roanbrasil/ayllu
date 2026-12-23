@@ -195,11 +195,11 @@ def main(argv=None, *, root=STATE):
         "--out", type=Path, help="Write plan JSON to this path instead of stdout"
     )
 
-    for action in ("report", "sync-issues"):
+    for action in ("report", "next", "sync-issues"):
         p = sub.add_parser(action)
         p.add_argument("--thread", required=True)
         p.add_argument("--room", default="kafka-demo")
-        if action == "report":
+        if action in ("report", "next"):
             p.add_argument("--format", choices=["md", "json"], default="md")
         else:
             p.add_argument("--label")
@@ -217,6 +217,13 @@ def main(argv=None, *, root=STATE):
             return 0
 
         store = Goals(args.room, args.thread, root=root)
+        if args.action == "next":
+            from ayllu_core.coordination.next_steps import display, next_steps
+
+            with store.transaction() as g:
+                plan = next_steps(g)
+            print(display(plan) if args.format == "md" else json.dumps(plan))
+            return 0
         if args.action == "report":
             with store.transaction() as g:
                 data = report(g)
