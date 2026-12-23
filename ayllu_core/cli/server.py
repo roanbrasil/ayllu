@@ -396,8 +396,10 @@ def web():
         ).start()
 
         from ayllu_core.cli.features import install_features
+        from ayllu_core.cli.monitor import install_monitor
 
         install_features(app, store, args.port)
+        install_monitor(app, store, team, args.port)
 
         @app.get("/goals")
         def goals_page():

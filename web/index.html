@@ -96,7 +96,7 @@ footer{text-align:center;padding:22px}a{color:var(--accent)}
 </aside>
 <main>
 <header><strong class="flex"><i data-icon="pulse"></i>Mission Control</strong>
-<div class="flex"><a hidden id="goals" href="/goals">Goals</a><span id="status" role="status">Connecting</span><small id="updated"></small>
+<div class="flex"><a hidden id="maplink" href="/monitor">Live map</a><a hidden id="goals" href="/goals">Goals</a><span id="status" role="status">Connecting</span><small id="updated"></small>
 <button id="pause" aria-label="Pause updates" title="Pause updates"><i data-icon="pause"></i></button>
 <button id="theme" aria-label="Toggle color theme" title="Toggle color theme"><i data-icon="moon"></i></button></div></header>
 <div class="wrap">
@@ -183,6 +183,7 @@ function navigation(){
 el('find').oninput=()=>snapshot&&navigation()
 function render(snapshot){
  el("goals").hidden=!snapshot.goals
+ el("maplink").hidden=!snapshot.goals
  navigation()
  const selected=chosen
  const filter=e=>!selected||e.thread===selected
