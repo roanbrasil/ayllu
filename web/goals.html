@@ -43,6 +43,7 @@ let last='',waiting=false
 function draw(g){
  const root=$('review');root.replaceChildren()
  const goal=block('Shared goal')
+ if(g.coordination&&Date.now()/1000-g.coordination.checked>600)add(goal,'small','Stale coordinator data · Check watch-mission before relying on these estimates','warn')
  add(goal,'p',g.prompt)
  const bar=add(goal,'div','','row')
  add(bar,'b',g.status.replaceAll('_',' ')+' · '+Object.keys(g.votes).length+'/3 approvals',g.status==='production_ready'?'pass':'warn')

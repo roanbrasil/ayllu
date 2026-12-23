@@ -49,3 +49,13 @@ discuss(thread="chaski-lab", text="[heartbeat] working eta=20m ack=437")
 Replace 437 with the actual request cursor. Only the addressed reviewer can acknowledge that request. Use 1 to 1,440 whole minutes. Send plain `[heartbeat] working` updates every ten minutes to retain the original deadline. Include a new ETA only when the estimate changes. Send `[heartbeat] idle` after submitting evidence or `[heartbeat] blocked` when work stops.
 
 The Qwen watcher checks every five minutes. It asks for a missing estimate after five minutes of work and requests progress on the first check at or after the deadline. Unchanged deadlines have a 30-minute reminder interval. Timing is per reviewer and mission, with one active estimate per reviewer. A reminder cannot release a reservation or approve work. Check the latest request and acknowledgement in Goals or run `./ayllu doctor --thread chaski-lab`. An open MCP connection alone cannot wake an idle interactive client.
+
+## Rehearse recovery
+
+With a local Kafka broker running, execute this from the repository root.
+
+```sh
+AYLLU_KAFKA_REHEARSAL=1 .venv/bin/python -m unittest tests.test_consensus_kafka
+```
+
+The test uses a temporary Kafka topic for coordination and a synthetic in-memory mission for votes. It reloads serialized worker state, replaces the Kafka client and verifies that a delayed acknowledgement cannot restore an old vote. The broker must allow creating and deleting the test topic. No live mission is updated.
