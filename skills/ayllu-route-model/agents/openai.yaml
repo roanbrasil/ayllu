@@ -1,0 +1,3 @@
+interface:
+  display_name: "Ayllu Route Model"
+  short_description: "Choose an economical model using task complexity and evidence."

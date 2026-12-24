@@ -139,7 +139,29 @@ class Team:
         )
         self.bus.send("local", goal, "turn", thread)
         start = time.monotonic()
-        answer = infer(self.engine, self.key + ":" + thread, prompt)
+        from contextlib import nullcontext
+
+        from ayllu_core.coordination.budget import admission
+        from ayllu_core.coordination.goals import Goals
+
+        ledger = (
+            Goals(self.bus.topic.removeprefix("ayllu-"), thread)
+            if self.bus.backend == "kafka"
+            else None
+        )
+        scope = (
+            admission(ledger, "local", MODEL, "coordinate")
+            if ledger and ledger.path.exists()
+            else nullcontext([])
+        )
+        with scope as measured:
+            answer = infer(self.engine, self.key + ":" + thread, prompt)
+            measured.append(
+                (
+                    answer["usage"].get("input_tokens"),
+                    answer["usage"].get("output_tokens"),
+                )
+            )
         usage = answer["usage"]
         self.record(
             "local",

@@ -193,7 +193,11 @@ def run(store, team, repo, plan, select=choose):
 
     def pick(names, default):
         try:
-            decision, inputs, outputs = select(names)
+            from ayllu_core.coordination.budget import admission
+
+            with admission(store, "local", MODEL, "operations") as usage:
+                decision, inputs, outputs = select(names)
+                usage.append((inputs, outputs))
             if decision not in names:
                 raise ValueError("Invalid decision")
         except (httpx.HTTPError, KeyError, TypeError, ValueError):

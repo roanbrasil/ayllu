@@ -195,6 +195,15 @@ def main(argv=None, *, root=STATE):
         "--out", type=Path, help="Write plan JSON to this path instead of stdout"
     )
 
+    budget = sub.add_parser(
+        "budget", help="Inspect, cap or reconcile managed mission tokens"
+    )
+    budget.add_argument("--thread", required=True)
+    budget.add_argument("--room", default="kafka-demo")
+    budget.add_argument("--limit", type=int)
+    budget.add_argument("--reserve", type=int)
+    budget.add_argument("--settle", metavar="TICKET")
+    budget.add_argument("--tokens", type=int)
     pin = sub.add_parser(
         "pin", help="Start a new candidate run and invalidate approvals"
     )
@@ -223,6 +232,22 @@ def main(argv=None, *, root=STATE):
             return 0
 
         store = Goals(args.room, args.thread, root=root)
+        if args.action == "budget":
+            from ayllu_core.coordination.budget import configure, settle, status
+
+            if (args.settle is None) != (args.tokens is None) or (
+                args.reserve is not None and args.limit is None
+            ):
+                parser.error("Pair --settle with --tokens and --reserve with --limit")
+            with store.transaction() as g:
+                if args.limit is not None:
+                    configure(g, args.limit, args.reserve)
+                if args.settle is not None:
+                    settle(g, args.settle, [(args.tokens, 0)])
+                data = status(g)
+                data["reservations"] = g.get("token_budget", {}).get("pending", {})
+            print(json.dumps(data, indent=2))
+            return 0
         if args.action == "pin":
             from ayllu_core.coordination.candidate import pin as start_run
             from ayllu_core.coordination.operations import load_plan

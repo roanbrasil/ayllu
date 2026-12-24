@@ -1,0 +1,3 @@
+interface:
+  display_name: "Ayllu Review Patch"
+  short_description: "Independently verify a submitted patch and return a verdict."
