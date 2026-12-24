@@ -62,3 +62,27 @@ Supply one row per unique frozen task with a verified boolean correctness label 
 Unanimity requires three affirmative votes. Coverage is the share with all votes present. A missing vote prevents acceptance. Pairwise phi uses error indicators on jointly observed votes. Undefined correlations and zero denominators return null. A missing usage sample makes the corresponding total per correct acceptance unknown. All attempts contribute to known costs.
 
 The fixture enumerates eight equally frequent vote combinations on incorrect patches. The repeated votes have error correlation 1 and the independent votes 0. The paired delta is mixed minus copies. These are estimator checks, not provider measurements. No weights are trained. Intervals use 500 deterministic percentile bootstrap draws by task, preserving paired results. Undefined draws are counted and excluded from quantiles. Small examples have limited statistical power.
+
+## Compare software review policies (#39)
+
+Use one frozen mission snapshot for every policy. Select a single reviewer before inspecting outcomes. The command reads JSON locally, prints hypothetical results and has no release authority.
+
+```sh
+./ayllu lab compare examples/lab/mission.json --judge codex
+./ayllu lab compare examples/lab/mission.json --judge codex --supplement examples/lab/opinion.json
+./ayllu lab compare examples/lab/mission.json --judge codex --supplement examples/lab/reproduced.json
+```
+
+The fixture contains two affirmative reviews with Gemini absent. The two optional files model different responses from that missing seat. Each supplement references the exact snapshot digest. Every response must match the candidate, run, revision and round. A supplement can only fill missing seats. Recommendations and historical objections never become ballots.
+
+| Policy | Required evidence after all recorded checks pass | Missing | Opinion against | Reproduced failure |
+|---|---|---|---|---|
+| Tests only | At least one check | Pass | Pass | Pass |
+| Single | Named reviewer says yes | Pass | Pass | Pass |
+| Majority | Two affirmative reviews | Pass | Pass | Pass |
+| Unanimity | All three say yes | Hold | Hold | Hold |
+| Evidence veto | Three responses, at least two yes and no substantiated objection | Hold | Pass | Hold |
+
+Every arm holds for missing or failed checks. An explicit abstention counts as a response without adding an affirmative review. Only a negative response with a matching failure report, an artifact digest and a different eligible reviewer recorded as reproducing the failure can exercise a veto. The lab checks the structure of these claims. It does not retrieve the artifact or authenticate its author.
+
+The hypothetical outcomes isolate aggregation rules. Mission blockers and unresolved dissent are reported separately. The actual release rules still apply. To compare a local mission, replace the example file with the result of `ayllu lab export` and omit the synthetic supplements.
