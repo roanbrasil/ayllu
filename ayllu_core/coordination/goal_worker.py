@@ -118,6 +118,8 @@ def next_turn(g, available, auto):
     if not auto:
         return None
     for agent in REVIEWERS:
+        if agent not in g.get("jury", REVIEWERS):
+            continue
         if agent in g["recommendations"] or not eligible(g, agent):
             continue
         assignment = route_task(

@@ -29,6 +29,9 @@ parser.add_argument(
     default=[],
     help="Opt in a local Ollama reviewer for private_jury",
 )
+parser.add_argument(
+    "--juror-model", help="Operator-configured identity for a local mission juror"
+)
 parser.add_argument("--operations-plan", type=Path)
 parser.add_argument("--candidate-repo", type=Path)
 parser.add_argument("--cluster", action="store_true")
@@ -580,7 +583,17 @@ def goal_review(
     from ayllu_core.coordination.goals import update, view
 
     with mission(thread).transaction() as state:
-        update(state, args.agent, epoch, action, text, reason, item, target)
+        update(
+            state,
+            args.agent,
+            epoch,
+            action,
+            text,
+            reason,
+            item,
+            target,
+            juror_model=args.juror_model,
+        )
         return view(state)
 
 

@@ -4,7 +4,7 @@ import json
 import re
 import subprocess
 
-from ayllu_core.coordination.goals import REVIEWERS, add_feature, view
+from ayllu_core.coordination.goals import add_feature, view
 
 
 def fetch_issues(project, label):
@@ -81,6 +81,8 @@ def report(g):
         "commit": g["commit"],
         "revision": g["revision"],
         "status": snapshot["status"],
+        "reviewers": snapshot["reviewers"],
+        "juror_model": g.get("juror_model"),
         "clean": g["clean"],
         "live": g["live"],
         "checks": dict(sorted(g["checks"].items())),
@@ -94,12 +96,12 @@ def report(g):
         "blocker_count": len(snapshot["blockers"]),
         "independent_reviews": [
             a
-            for a in REVIEWERS
+            for a in snapshot["reviewers"]
             if a in g["recommendations"]
             and not g["recommendations"][a].get("generated")
         ],
-        "approvals": [a for a in REVIEWERS if a in g["votes"]],
-        "unanimous": all(a in g["votes"] for a in REVIEWERS),
+        "approvals": [a for a in snapshot["reviewers"] if a in g["votes"]],
+        "unanimous": all(a in g["votes"] for a in snapshot["reviewers"]),
     }
     return data
 
