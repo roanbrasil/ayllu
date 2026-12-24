@@ -1,0 +1,23 @@
+{
+  "protocol": "AAP",
+  "version": "0.1",
+  "kind": "debate.decision",
+  "thread": "consensus-ab34877d27d9",
+  "ballots": [
+    {
+      "label": "A",
+      "agent": "local",
+      "model": "qwen3:4b-instruct-2507-q4_K_M",
+      "vote": "B"
+    },
+    {
+      "label": "B",
+      "agent": "local",
+      "model": "qwen2.5-coder:7b",
+      "vote": "A"
+    }
+  ],
+  "status": "needs_review",
+  "winner": null,
+  "verified": false
+}

@@ -3,11 +3,18 @@
 version = 4
 
 [[package]]
-name = "ayllu-aap"
+name = "ayllu"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ayllu-aap"
+version = "0.1.0"
+dependencies = [
+ "ayllu",
 ]
 
 [[package]]

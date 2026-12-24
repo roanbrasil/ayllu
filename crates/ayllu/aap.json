@@ -1,0 +1,8 @@
+{
+  "parent": "ai-native/0.1",
+  "profile": "ayllu/aap/0.1",
+  "operation": "debate.decision",
+  "max_bytes": 16384,
+  "requires": ["aap.tally"],
+  "bindings": ["mcp@2025-11-25", "a2a@1.0", "kafka-value@1", "chaski-payload@1"]
+}
