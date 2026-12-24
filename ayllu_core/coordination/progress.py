@@ -8,8 +8,9 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from ayllu_core.coordination.assignments import transition
+from ayllu_core.coordination.assignments import MAX_WORK_SECONDS, transition
 from ayllu_core.coordination.budget import admission
+from ayllu_core.coordination.budget import status as budget_status
 from ayllu_core.coordination.candidate import fault
 from ayllu_core.coordination.goals import REVIEWERS, digest, log
 from ayllu_core.runtime.team import MODEL, POLICY
@@ -17,6 +18,14 @@ from ayllu_core.runtime.workers import AGY_MODEL, invoke
 
 STALL = 1200
 RETRY = 300
+PLAN_TRIES = 3
+ACCESS_RETRY = 3600
+ACCESS_ERRORS = ("AuthenticationRequired", "PolicyBlocked", "FileNotFoundError")
+
+
+def funded(g):
+    b = g.get("token_budget")
+    return bool(b and b["limit"] > 0 and budget_status(g)["remaining"] >= b["reserve"])
 
 
 def ready(g, plan):
@@ -52,6 +61,58 @@ def peers(item):
     ]
 
 
+def locked_out(g, role, now):
+    """Name the access problem that stops a client, until its next hourly probe."""
+    entry = g.get("client_access", {}).get(role, {})
+    return entry.get("error") if entry.get("until", 0) > now else None
+
+
+def pick(g, options):
+    """Prefer the eligible peer with the fewest open assignments and reviews."""
+    load = dict.fromkeys(REVIEWERS, 0)
+    for item in candidates(g).values():
+        job = item.get("work", {})
+        if job.get("status") == "submitted":
+            for role in job.get("reviewers", []):
+                load[role] += role not in job.get("approvals", {})
+        else:
+            load[item["owner"]] += 1
+    return min(options, key=lambda r: (load[r], REVIEWERS.index(r)))
+
+
+def trail(g, key, item):
+    """Remember who already had this task until its scope or evidence changes."""
+    job = item.get("work", {})
+    scope = digest(
+        [
+            g["manifest"]["run"],
+            g["manifest"]["plan"],
+            g.get("progress_plan"),
+            item["text"],
+        ]
+    )
+    route = g.setdefault("routes", {}).get(key, {})
+    if route.get("scope") != scope:
+        route = {"scope": scope, "evidence": [], "owners": [], "reviewers": []}
+        g["routes"][key] = route
+    proof = job.get("evidence") and digest(job["evidence"])
+    if proof and proof not in route["evidence"]:
+        route["evidence"].append(proof)
+        route.update(owners=[], reviewers=[])
+    return route
+
+
+def halt(g, key, row):
+    """Stop automatic routing until someone claims the task or its evidence changes."""
+    row.update(
+        phase="operator",
+        owner="operator",
+        action="Every eligible peer had this task. Operator decision needed",
+    )
+    log(g, "chair", "operator_needed", key, "No eligible peer left without new work")
+    g["pending"][-1].update(target="operator", item=key)
+
+
 def observe(g, now):
     rows = g.setdefault("progress", {})
     for key, item in candidates(g).items():
@@ -64,14 +125,19 @@ def observe(g, now):
                 job.get("status"),
                 job.get("evidence"),
                 job.get("approvals"),
+                job.get("checkpoints"),
             ]
         )
-        if row.get("token") != token:
+        route = trail(g, key, item)
+        if row.get("token") != token or row.get("scope") != route["scope"]:
             row.clear()
-            row.update(token=token, since=now, attempts=0)
+            row.update(token=token, scope=route["scope"], since=now, attempts=0)
+        if row.get("phase") == "operator":
+            continue
         status = job.get("status", "queued")
         due = row["since"] + STALL
         if status == "working":
+            due = min(due, job.get("claimed", now) + MAX_WORK_SECONDS)
             job["expires"] = min(job["expires"], due)
             due = job["expires"]
         row.update(due=due, phase=status, owner=job.get("agent", item["owner"]))
@@ -100,18 +166,26 @@ def observe(g, now):
         if status == "submitted":
             if len(job.get("reviewers", [])) != 1 or job.get("approvals"):
                 continue
-            others = [r for r in peers(item) if r not in job["reviewers"]]
+            route["reviewers"] = sorted({*route["reviewers"], *job["reviewers"]})
+            others = [r for r in peers(item) if r not in route["reviewers"]]
             if not others:
+                halt(g, key, row)
                 continue
-            job.update(reviewers=[others[0]], acknowledged={})
+            chosen = pick(g, others)
+            job.update(reviewers=[chosen], acknowledged={})
         else:
-            others = peers(item)
-            if not others:
-                continue
+            holder = job.get("agent", item["owner"])
+            route["owners"] = sorted({*route["owners"], item["owner"], holder})
+            others = [r for r in peers(item) if r not in route["owners"]]
             if job:
                 item.setdefault("prior_work", []).append(item.pop("work"))
-            item["owner"] = others[0]
-        row.update(owner=others[0], since=now, due=now + STALL, attempts=0)
+                row["token"] = digest([g["manifest"]["run"], *[None] * 5])
+            if not others:
+                halt(g, key, row)
+                continue
+            chosen = pick(g, others)
+            item["owner"] = chosen
+        row.update(owner=chosen, since=now, due=now + STALL, attempts=0)
         row.pop("retry", None)
         row.pop("warned", None)
         row["action"] = "Reassigned after evidence deadline"
@@ -122,7 +196,17 @@ def observe(g, now):
             key,
             "No new evidence within the assignment window",
         )
-        g["pending"][-1].update(target=others[0], item=key)
+        g["pending"][-1].update(target=chosen, item=key)
+
+
+def estimate(g, key, now):
+    """Use the ETA that the working agent declared. Never invent one."""
+    job = g["items"][key].get("work", {})
+    peer = g.get("coordination", {}).get("peers", {}).get(job.get("agent"), {})
+    due = peer.get("due")
+    if job.get("status") != "working" or peer.get("mode") != "working" or not due:
+        return None
+    return int(due - now) if peer.get("started", 0) >= job.get("claimed", now) else None
 
 
 def timeline(g, now):
@@ -130,8 +214,8 @@ def timeline(g, now):
         k: {
             "owner": r["owner"],
             "idle": max(0, int(now - r["since"])),
-            "eta": int(r["due"] - now),
-            "estimate": max(0, int(r["estimate"] - now)) if "estimate" in r else None,
+            "eta": None if r["phase"] == "operator" else int(r["due"] - now),
+            "estimate": estimate(g, k, now),
             "action": r.get("action", r["phase"]),
             "model": r.get("model", ""),
             "group": r.get("group", ""),
@@ -199,21 +283,29 @@ def plan_queue(store, team, plan):
         if not ready(g, plan):
             return
         observe(g, time.time())
-        items = {k: i["text"][:400] for k, i in candidates(g).items()}
+        if not funded(g):
+            return
+        items = {
+            k: i["text"]
+            for k, i in candidates(g).items()
+            if g["progress"][k]["phase"] != "operator"
+        }
         run = g["manifest"]["run"]
         cache = g.setdefault("coverage", {})
         missing = {
             k: v
             for k, v in items.items()
             if cache.get(k, {}).get("key") != digest([run, v])
+            or cache[k].get("retry", time.time() + 1) <= time.time()
         }
     if not missing:
         return
     names = list(plan["jobs"])
+    failed = False
     try:
         choice = propose(store, team, missing, names)
     except (ValueError, KeyError, httpx.HTTPError, OSError, TypeError):
-        choice = {}
+        choice, failed = {}, True
     with store.transaction() as g:
         if not ready(g, plan) or g["manifest"]["run"] != run:
             return
@@ -225,11 +317,18 @@ def plan_queue(store, team, plan):
                 for n in names
                 if set(n.split("-")) & set(re.findall("[a-z0-9]+", task.lower()))
             ]
-            g["coverage"][key] = {
+            entry = {
                 "key": digest([run, task]),
                 "checks": matches or fallback,
                 "source": MODEL if matches else "rules",
             }
+            old = g["coverage"].get(key, {})
+            tries = old.get("tries", 0) if old.get("key") == entry["key"] else 0
+            if (
+                failed or not isinstance(options, list) or (options and not matches)
+            ) and tries + 1 < PLAN_TRIES:
+                entry.update(tries=tries + 1, retry=time.time() + RETRY)
+            g["coverage"][key] = entry
 
 
 def review(store, team, role, model, task, tests, analysis_only):
@@ -263,22 +362,29 @@ def review(store, team, role, model, task, tests, analysis_only):
 def cycle(store, team, plan, contracts):
     if contracts["base"] != plan["base"] or contracts["plan"] != digest(plan):
         return "scope_changed"
+    with store.transaction() as g:
+        if not funded(g):
+            return "budget_required"
+        g["progress_plan"] = digest(contracts)
     plan_queue(store, team, plan)
     now = time.time()
     with store.transaction() as g:
         if not ready(g, plan):
             return "waiting"
         observe(g, now)
+        if not funded(g):
+            return "budget_required"
         tests = collect(store, g, plan)
         run = g["manifest"]["run"]
         work = []
         for k, item in candidates(g).items():
             row = g["progress"][k]
+            if row["phase"] == "operator":
+                continue
             calls = g.setdefault("progress_calls", {}).get(digest([run, k]), 0)
             if calls >= 6:
-                row["action"] = (
-                    "Six automated calls used. Awaiting independent evidence"
-                )
+                if item.get("work", {}).get("status") != "working":
+                    halt(g, k, row)
                 continue
             job = item.get("work", {})
             names = g.get("coverage", {}).get(k, {}).get("checks", [])
@@ -308,7 +414,8 @@ def cycle(store, team, plan, contracts):
                 and not job.get("bundle")
             ):
                 job["bundle"] = digest(selected)
-            if not job and peers(item):
+            reviewers = [r for r in peers(item) if r not in g["routes"][k]["reviewers"]]
+            if not job and reviewers:
                 try:
                     ticket = transition(
                         g, "local", "claim", k, g["revision"], delegate=item["owner"]
@@ -324,7 +431,7 @@ def cycle(store, team, plan, contracts):
                     g["revision"],
                     ticket,
                     evidence,
-                    reviewers=[peers(item)[0]],
+                    reviewers=[pick(g, reviewers)],
                 )
                 job = item["work"]
                 job["bundle"] = digest(selected)
@@ -338,9 +445,47 @@ def cycle(store, team, plan, contracts):
             if row.get("retry", 0) > now or row["attempts"] >= 2:
                 continue
             work.append((row["attempts"], k, job["reviewers"][0], selected))
+        # The per-run cap is independent of handoffs. Never repeat a model
+        # request for the same role, scope and evidence, even across restarts.
+        unique = []
+        for entry in work:
+            attempt, key, role, selected = entry
+            model = POLICY[role][
+                "advanced"
+                if attempt % 3 and os.getenv("AYLLU_ADVANCED") == "1"
+                else "standard"
+            ]
+            if role == "gemini" and os.getenv("AYLLU_GOOGLE_CLI") == "agy":
+                model = AGY_MODEL
+            pair = digest(
+                [
+                    run,
+                    key,
+                    g["items"][key]["text"],
+                    contracts["items"].get(key),
+                    selected,
+                    role,
+                    model,
+                    attempt >= 3,
+                ]
+            )
+            if pair not in g.get("progress_pairs", {}):
+                unique.append((*entry, model, pair))
+        work = unique
         if not work:
             return "idle"
-        attempt, key, role, selected = min(work)
+        blocked = [entry for entry in work if locked_out(g, entry[2], now)]
+        for _, k, role, *_ in blocked:
+            g["progress"][k]["action"] = (
+                f"{role} CLI unavailable, {locked_out(g, role, now)}. "
+                "Operator must restore access"
+            )
+        work = [entry for entry in work if entry not in blocked]
+        if not work:
+            return "access_required"
+        attempt, key, role, selected, model, pair = min(
+            work, key=lambda entry: entry[:3]
+        )
         item = g["items"][key]
         task = item["text"]
         count_key = digest([run, key])
@@ -348,16 +493,13 @@ def cycle(store, team, plan, contracts):
         analysis_only = attempt >= 3
         attempt = attempt % 3
         ticket = item.get("work", {}).get("ticket")
-        model = POLICY[role]["advanced" if attempt else "standard"]
-        if role == "gemini" and os.getenv("AYLLU_GOOGLE_CLI") == "agy":
-            model = AGY_MODEL
+        g.setdefault("progress_pairs", {})[pair] = run
         row = g["progress"][key]
         row.update(
             model=model,
             attempts=attempt + 1,
             retry=now + RETRY,
             action="Planning evidence" if analysis_only else "Review running",
-            estimate=now + 90,
         )
     try:
         result = review(store, team, role, model, task, selected, analysis_only)
@@ -377,6 +519,7 @@ def cycle(store, team, plan, contracts):
             not ready(g, plan)
             or g["manifest"]["run"] != run
             or item.get("resolution")
+            or g.get("progress_plan") != digest(contracts)
             or job.get("ticket") != ticket
             or (analysis_only and (job or item.get("owner") != role))
             or (
@@ -391,7 +534,18 @@ def cycle(store, team, plan, contracts):
         row = g["progress"][key]
         reason = result["reason"][:240]
         row["action"] = " ".join(reason.split())
-        row.pop("estimate", None)
+        if result["verdict"] == "error" and reason in ACCESS_ERRORS:
+            # The task did not fail. Return its attempt and stop calling this client.
+            row["attempts"] = attempt
+            row.pop("retry", None)
+            g["progress_pairs"].pop(pair, None)
+            g.setdefault("client_access", {})[role] = {
+                "error": reason,
+                "until": now + ACCESS_RETRY,
+            }
+            log(g, "chair", "access_required", role, reason)
+            g["pending"][-1].update(target="operator")
+            return "access_required"
         if result["verdict"] == "error":
             return "retry"
         if analysis_only:
@@ -419,6 +573,9 @@ def cycle(store, team, plan, contracts):
                 f"{model} verified {result['test']}: {reason}",
             )
             return "accepted"
+        if os.getenv("AYLLU_ADVANCED") != "1":
+            # The same model would read the same evidence again.
+            row["attempts"] = 2
         log(g, role, "coverage_gap", key, "Additional independent evidence required")
         g["pending"][-1].update(target=item["owner"], item=key)
         return "gap"

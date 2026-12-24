@@ -193,6 +193,8 @@ def requests(g, state, now):
         return {}
     pending = {}
     for key, i in g["items"].items():
+        if g.get("progress", {}).get(key, {}).get("phase") == "operator":
+            continue
         if not assignable(key, i) or i.get("resolution"):
             continue
         work = i.get("work", {})
