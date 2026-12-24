@@ -86,3 +86,24 @@ The fixture contains two affirmative reviews with Gemini absent. The two optiona
 Every arm holds for missing or failed checks. An explicit abstention counts as a response without adding an affirmative review. Only a negative response with a matching failure report, an artifact digest and a different eligible reviewer recorded as reproducing the failure can exercise a veto. The lab checks the structure of these claims. It does not retrieve the artifact or authenticate its author.
 
 The hypothetical outcomes isolate aggregation rules. Mission blockers and unresolved dissent are reported separately. The actual release rules still apply. To compare a local mission, replace the example file with the result of `ayllu lab export` and omit the synthetic supplements.
+
+## Run the local model pilot
+
+With the three models listed below already installed in Ollama on loopback, run the pilot from the repository root. Supply a new private output directory.
+
+```sh
+.venv/bin/python -m ayllu_core.evaluation.local_review /tmp/ayllu-pilot-01
+./ayllu lab panels /tmp/ayllu-pilot-01/panels.json
+```
+
+The runner makes 24 serial local calls. It compares three Qwen seats with a panel of Qwen, Gemma and Llama, using a different seed per seat. Each sees the same four public Python patches. The runner stores per-call usage and model digests in `calls.json`, seals all six sets of answers, then scores the patches. The alternating result is excluded from quality metrics. Aggregate cost and time include that case. Configure `AYLLU_RATES_JSON` using local/model keys and input and output USD per million tokens to estimate local costs. Unpriced models show null.
+
+### Pilot observation
+
+| Local Ollama tag | Calls | Correct on labelled cases | Input | Output | Total seconds | Load seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| qwen3:4b-instruct-2507-q4_K_M | 16 | 12/12 | 1152 | 144 | 284.22 | 280.92 |
+| gemma3:4b | 4 | 2/3 | 309 | 24 | 113.62 | 112.63 |
+| llama3.1:8b-instruct-q4_K_M | 4 | 2/3 | 296 | 28 | 65.71 | 6.67 |
+
+Both panels accepted the valid fix and rejected the two defects under unanimity. They consumed 702 and 708 tokens respectively for the three labelled patches. Repeat calls on the same three patches do not establish model superiority. Shared machine load and model loading dominate these timings. The included [paired results](../examples/lab/local-pilot.json) support offline replay.
