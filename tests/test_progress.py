@@ -90,3 +90,16 @@ class Progress(unittest.TestCase):
         observe(g, 1000 + STALL)
         self.assertNotIn("work", g["items"]["C2"])
         self.assertNotEqual(timeline(g, 1000 + STALL)["C2"]["owner"], "codex")
+
+    @patch.dict("os.environ", {"AYLLU_GOOGLE_CLI": "agy"})
+    @patch("ayllu_core.coordination.progress.invoke")
+    def test_antigravity(self, invoke):
+        from ayllu_core.runtime.workers import AGY_MODEL
+
+        invoke.return_value = (
+            '\x60\x60\x60json\n{"verdict":"incomplete","reason":"still missing details"}\n\x60\x60\x60',
+            [],
+        )
+        self.assertEqual(self.tick(), "gap")
+        self.assertEqual(invoke.call_args.args[:2], ("agy", AGY_MODEL))
+        self.assertNotIn("resolution", self.g["items"]["C2"])
