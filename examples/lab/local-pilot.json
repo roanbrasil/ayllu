@@ -1,0 +1,134 @@
+[
+  {
+    "task": "p1",
+    "correct": true,
+    "copies": {
+      "models": [
+        "qwen3:4b-instruct-2507-q4_K_M",
+        "qwen3:4b-instruct-2507-q4_K_M",
+        "qwen3:4b-instruct-2507-q4_K_M"
+      ],
+      "families": [
+        "qwen3",
+        "qwen3",
+        "qwen3"
+      ],
+      "votes": [
+        true,
+        true,
+        true
+      ],
+      "ms": 56572.079562814906,
+      "local": 231,
+      "remote": 0
+    },
+    "mixed": {
+      "models": [
+        "qwen3:4b-instruct-2507-q4_K_M",
+        "gemma3:4b",
+        "llama3.1:8b-instruct-q4_K_M"
+      ],
+      "families": [
+        "qwen3",
+        "gemma3",
+        "llama"
+      ],
+      "votes": [
+        true,
+        true,
+        true
+      ],
+      "ms": 76959.94393783621,
+      "local": 233,
+      "remote": 0
+    }
+  },
+  {
+    "task": "p2",
+    "correct": false,
+    "copies": {
+      "models": [
+        "qwen3:4b-instruct-2507-q4_K_M",
+        "qwen3:4b-instruct-2507-q4_K_M",
+        "qwen3:4b-instruct-2507-q4_K_M"
+      ],
+      "families": [
+        "qwen3",
+        "qwen3",
+        "qwen3"
+      ],
+      "votes": [
+        false,
+        false,
+        false
+      ],
+      "ms": 49867.25582694635,
+      "local": 231,
+      "remote": 0
+    },
+    "mixed": {
+      "models": [
+        "qwen3:4b-instruct-2507-q4_K_M",
+        "gemma3:4b",
+        "llama3.1:8b-instruct-q4_K_M"
+      ],
+      "families": [
+        "qwen3",
+        "gemma3",
+        "llama"
+      ],
+      "votes": [
+        false,
+        true,
+        false
+      ],
+      "ms": 60636.73573220149,
+      "local": 233,
+      "remote": 0
+    }
+  },
+  {
+    "task": "p4",
+    "correct": false,
+    "copies": {
+      "models": [
+        "qwen3:4b-instruct-2507-q4_K_M",
+        "qwen3:4b-instruct-2507-q4_K_M",
+        "qwen3:4b-instruct-2507-q4_K_M"
+      ],
+      "families": [
+        "qwen3",
+        "qwen3",
+        "qwen3"
+      ],
+      "votes": [
+        false,
+        false,
+        false
+      ],
+      "ms": 39992.9465171881,
+      "local": 240,
+      "remote": 0
+    },
+    "mixed": {
+      "models": [
+        "qwen3:4b-instruct-2507-q4_K_M",
+        "gemma3:4b",
+        "llama3.1:8b-instruct-q4_K_M"
+      ],
+      "families": [
+        "qwen3",
+        "gemma3",
+        "llama"
+      ],
+      "votes": [
+        false,
+        false,
+        true
+      ],
+      "ms": 67784.1943660751,
+      "local": 242,
+      "remote": 0
+    }
+  }
+]
