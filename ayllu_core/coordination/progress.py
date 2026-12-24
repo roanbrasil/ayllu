@@ -8,8 +8,9 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from ayllu_core.coordination.assignments import transition
+from ayllu_core.coordination.assignments import MAX_WORK_SECONDS, transition
 from ayllu_core.coordination.budget import admission
+from ayllu_core.coordination.budget import status as budget_status
 from ayllu_core.coordination.candidate import fault
 from ayllu_core.coordination.goals import REVIEWERS, digest, log
 from ayllu_core.runtime.team import MODEL, POLICY
@@ -20,6 +21,11 @@ RETRY = 300
 PLAN_TRIES = 3
 ACCESS_RETRY = 3600
 ACCESS_ERRORS = ("AuthenticationRequired", "PolicyBlocked", "FileNotFoundError")
+
+
+def funded(g):
+    b = g.get("token_budget")
+    return bool(b and b["limit"] > 0 and budget_status(g)["remaining"] >= b["reserve"])
 
 
 def ready(g, plan):
@@ -77,7 +83,14 @@ def pick(g, options):
 def trail(g, key, item):
     """Remember who already had this task until its scope or evidence changes."""
     job = item.get("work", {})
-    scope = digest([g["manifest"]["run"], item["text"]])
+    scope = digest(
+        [
+            g["manifest"]["run"],
+            g["manifest"]["plan"],
+            g.get("progress_plan"),
+            item["text"],
+        ]
+    )
     route = g.setdefault("routes", {}).get(key, {})
     if route.get("scope") != scope:
         route = {"scope": scope, "evidence": [], "owners": [], "reviewers": []}
@@ -116,14 +129,15 @@ def observe(g, now):
             ]
         )
         route = trail(g, key, item)
-        if row.get("token") != token:
+        if row.get("token") != token or row.get("scope") != route["scope"]:
             row.clear()
-            row.update(token=token, since=now, attempts=0)
+            row.update(token=token, scope=route["scope"], since=now, attempts=0)
         if row.get("phase") == "operator":
             continue
         status = job.get("status", "queued")
         due = row["since"] + STALL
         if status == "working":
+            due = min(due, job.get("claimed", now) + MAX_WORK_SECONDS)
             job["expires"] = min(job["expires"], due)
             due = job["expires"]
         row.update(due=due, phase=status, owner=job.get("agent", item["owner"]))
@@ -269,7 +283,13 @@ def plan_queue(store, team, plan):
         if not ready(g, plan):
             return
         observe(g, time.time())
-        items = {k: i["text"][:400] for k, i in candidates(g).items()}
+        if not funded(g):
+            return
+        items = {
+            k: i["text"]
+            for k, i in candidates(g).items()
+            if g["progress"][k]["phase"] != "operator"
+        }
         run = g["manifest"]["run"]
         cache = g.setdefault("coverage", {})
         missing = {
@@ -304,7 +324,9 @@ def plan_queue(store, team, plan):
             }
             old = g["coverage"].get(key, {})
             tries = old.get("tries", 0) if old.get("key") == entry["key"] else 0
-            if failed and tries + 1 < PLAN_TRIES:
+            if (
+                failed or not isinstance(options, list) or (options and not matches)
+            ) and tries + 1 < PLAN_TRIES:
                 entry.update(tries=tries + 1, retry=time.time() + RETRY)
             g["coverage"][key] = entry
 
@@ -340,12 +362,18 @@ def review(store, team, role, model, task, tests, analysis_only):
 def cycle(store, team, plan, contracts):
     if contracts["base"] != plan["base"] or contracts["plan"] != digest(plan):
         return "scope_changed"
+    with store.transaction() as g:
+        if not funded(g):
+            return "budget_required"
+        g["progress_plan"] = digest(contracts)
     plan_queue(store, team, plan)
     now = time.time()
     with store.transaction() as g:
         if not ready(g, plan):
             return "waiting"
         observe(g, now)
+        if not funded(g):
+            return "budget_required"
         tests = collect(store, g, plan)
         run = g["manifest"]["run"]
         work = []
@@ -355,9 +383,8 @@ def cycle(store, team, plan, contracts):
                 continue
             calls = g.setdefault("progress_calls", {}).get(digest([run, k]), 0)
             if calls >= 6:
-                row["action"] = (
-                    "Six automated calls used. Awaiting independent evidence"
-                )
+                if item.get("work", {}).get("status") != "working":
+                    halt(g, k, row)
                 continue
             job = item.get("work", {})
             names = g.get("coverage", {}).get(k, {}).get("checks", [])
@@ -418,10 +445,37 @@ def cycle(store, team, plan, contracts):
             if row.get("retry", 0) > now or row["attempts"] >= 2:
                 continue
             work.append((row["attempts"], k, job["reviewers"][0], selected))
+        # The per-run cap is independent of handoffs. Never repeat a model
+        # request for the same role, scope and evidence, even across restarts.
+        unique = []
+        for entry in work:
+            attempt, key, role, selected = entry
+            model = POLICY[role][
+                "advanced"
+                if attempt % 3 and os.getenv("AYLLU_ADVANCED") == "1"
+                else "standard"
+            ]
+            if role == "gemini" and os.getenv("AYLLU_GOOGLE_CLI") == "agy":
+                model = AGY_MODEL
+            pair = digest(
+                [
+                    run,
+                    key,
+                    g["items"][key]["text"],
+                    contracts["items"].get(key),
+                    selected,
+                    role,
+                    model,
+                    attempt >= 3,
+                ]
+            )
+            if pair not in g.get("progress_pairs", {}):
+                unique.append((*entry, model, pair))
+        work = unique
         if not work:
             return "idle"
         blocked = [entry for entry in work if locked_out(g, entry[2], now)]
-        for _, k, role, _ in blocked:
+        for _, k, role, *_ in blocked:
             g["progress"][k]["action"] = (
                 f"{role} CLI unavailable, {locked_out(g, role, now)}. "
                 "Operator must restore access"
@@ -429,7 +483,9 @@ def cycle(store, team, plan, contracts):
         work = [entry for entry in work if entry not in blocked]
         if not work:
             return "access_required"
-        attempt, key, role, selected = min(work, key=lambda entry: entry[:3])
+        attempt, key, role, selected, model, pair = min(
+            work, key=lambda entry: entry[:3]
+        )
         item = g["items"][key]
         task = item["text"]
         count_key = digest([run, key])
@@ -437,10 +493,7 @@ def cycle(store, team, plan, contracts):
         analysis_only = attempt >= 3
         attempt = attempt % 3
         ticket = item.get("work", {}).get("ticket")
-        advanced = attempt and os.getenv("AYLLU_ADVANCED") == "1"
-        model = POLICY[role]["advanced" if advanced else "standard"]
-        if role == "gemini" and os.getenv("AYLLU_GOOGLE_CLI") == "agy":
-            model = AGY_MODEL
+        g.setdefault("progress_pairs", {})[pair] = run
         row = g["progress"][key]
         row.update(
             model=model,
@@ -466,6 +519,7 @@ def cycle(store, team, plan, contracts):
             not ready(g, plan)
             or g["manifest"]["run"] != run
             or item.get("resolution")
+            or g.get("progress_plan") != digest(contracts)
             or job.get("ticket") != ticket
             or (analysis_only and (job or item.get("owner") != role))
             or (
@@ -484,7 +538,7 @@ def cycle(store, team, plan, contracts):
             # The task did not fail. Return its attempt and stop calling this client.
             row["attempts"] = attempt
             row.pop("retry", None)
-            g["progress_calls"][count_key] -= 1
+            g["progress_pairs"].pop(pair, None)
             g.setdefault("client_access", {})[role] = {
                 "error": reason,
                 "until": now + ACCESS_RETRY,

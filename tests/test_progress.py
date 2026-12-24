@@ -19,6 +19,9 @@ from tests import test_scoped
 class Progress(unittest.TestCase):
     def setUp(self):
         test_scoped.Scoped.setUp(self)
+        from ayllu_core.coordination.budget import configure
+
+        configure(self.g, 1000000)
         self.scope["items"]["C2"] = {
             "task": digest("Check"),
             "checks": ["test"],
@@ -170,6 +173,8 @@ class Progress(unittest.TestCase):
         clock = [time.time()]
         with patch("time.time", lambda: clock[0]):
             ticket = transition(g, "codex", "claim", "C2", "r")["ticket"]
+            root = root / "checkpoints" / ticket
+            root.mkdir(parents=True)
             observe(g, clock[0])
 
             def report(name):
@@ -238,3 +243,71 @@ class Progress(unittest.TestCase):
             entry["until"] = 0
         self.tick()
         self.assertEqual(review.call_count, 2)
+
+    @patch("ayllu_core.coordination.progress.review")
+    @patch("ayllu_core.coordination.progress.propose")
+    def test_budget_is_required(self, planner, reviewer):
+        self.g["token_budget"]["limit"] = 0
+        self.assertEqual(self.tick(), "budget_required")
+        self.g.pop("token_budget")
+        self.assertEqual(self.tick(), "budget_required")
+        planner.assert_not_called()
+        reviewer.assert_not_called()
+
+    @patch.dict("os.environ", {"AYLLU_ADVANCED": "0"})
+    def test_ten_items_one_day(self):
+        self.file.write_text("no tests")
+        self.g["items"] = {
+            f"I{i}": dict(self.g["items"]["C2"], text=f"criterion {i}")
+            for i in range(10)
+        }
+        calls = self.day({"verdict": "incomplete", "reason": "no test coverage"})
+        self.assertEqual(calls, 30)
+        self.assertEqual(self.count("operator_needed"), 10)
+        self.assertTrue(
+            all(
+                set(r["owners"]) == {"claude", "codex", "gemini"}
+                for r in self.g["routes"].values()
+            )
+        )
+        self.assertEqual(self.count("reassigned"), 20)
+        self.assertEqual(
+            self.day({"verdict": "incomplete", "reason": "no test coverage"}), 0
+        )
+
+    @patch("ayllu_core.coordination.assignments.STATE")
+    def test_forty_minute_submission(self, state):
+        g = self.g
+        g["progress_plan"] = "enabled"
+        root = self.store.path.parent.resolve()
+        state.resolve.return_value = root
+        clock = [time.time()]
+        with patch("time.time", lambda: clock[0]):
+            ticket = transition(g, "codex", "claim", "C2", "r")["ticket"]
+            folder = root / "checkpoints" / ticket
+            folder.mkdir(parents=True)
+            observe(g, clock[0])
+            for minute in range(1, 41):
+                clock[0] += 60
+                if minute % 10 == 0:
+                    transition(g, "codex", "renew", "C2", "r", ticket)
+                if minute in (16, 32):
+                    (folder / "bench").write_text(str(minute))
+                    transition(
+                        g, "codex", "checkpoint", "C2", "r", ticket, "file:bench"
+                    )
+                observe(g, clock[0])
+            self.assertEqual(self.count("evidence_due"), 2)
+            self.assertEqual(
+                transition(
+                    g,
+                    "codex",
+                    "submit",
+                    "C2",
+                    "r",
+                    ticket,
+                    "benchmark log",
+                    reviewers=["claude"],
+                )["status"],
+                "submitted",
+            )

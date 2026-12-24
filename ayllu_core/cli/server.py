@@ -532,7 +532,7 @@ def roadmap_work(
     Claim an eligible item for 20 minutes. Pass the ticket for later actions. Use the full
     goal_status revision. Submit and review with concise, non-sensitive evidence.
     Renewals do not extend the evidence deadline. For longer work, checkpoint with evidence
-    commit:<full sha> or file:<path inside .state> before 20 minutes pass."""
+    commit:<full sha> or file:<name> under .state/checkpoints/<ticket>/ before 20 minutes pass."""
     from ayllu_core.coordination.assignments import transition
 
     with mission(thread).transaction() as state:

@@ -18,6 +18,7 @@ from ayllu_core.runtime.team import STATE
 
 LEASE_SECONDS = 1200
 MAX_CHECKPOINTS = 12
+MAX_WORK_SECONDS = 4 * 3600
 
 
 def checkpoint(g, job, reference):
@@ -26,14 +27,28 @@ def checkpoint(g, job, reference):
     if kind == "commit" and re.fullmatch("[0-9a-f]{40}", value):
         source = g.get("development_project") or g["project"]
         try:
+            if value == g.get("commit"):
+                raise ValueError("Expected a new commit")
+            git(source, "merge-base", "--is-ancestor", g["commit"], value)
+            if not git(source, "diff", "--name-only", g["commit"], value):
+                raise ValueError("Empty change")
             made = int(git(source, "show", "-s", "--format=%ct", value + "^{commit}"))
         except (OSError, ValueError, subprocess.SubprocessError):
             raise ValueError("Commit not found in the mission repository") from None
         proof = value
     elif kind == "file":
-        path = (STATE / value).resolve()
-        if not path.is_relative_to(STATE.resolve()) or not path.is_file():
-            raise ValueError("Name a file inside the .state directory")
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}", value):
+            raise ValueError("Expected an artifact filename")
+        folder = STATE.resolve() / "checkpoints" / job["ticket"]
+        path = folder / value
+        if (
+            path.resolve() != path
+            or not path.is_file()
+            or not 0 < path.stat().st_size <= 16 * 1024 * 1024
+        ):
+            raise ValueError(
+                "Use a regular 1 byte to 16 MiB artifact in .state/checkpoints/<ticket>"
+            )
         made = path.stat().st_mtime
         digest = hashlib.sha256()
         with path.open("rb") as f:
@@ -42,7 +57,7 @@ def checkpoint(g, job, reference):
         proof = digest.hexdigest()
     else:
         raise ValueError("Use commit:<full sha> or file:<path inside .state>")
-    if made < int(job.get("claimed", 0)):
+    if made > time.time() + 1 or made < int(job.get("claimed", 0)):
         raise ValueError("Checkpoint predates this assignment")
     if proof in job.get("checkpoints", []):
         raise ValueError("Checkpoint already recorded")
@@ -175,12 +190,23 @@ def transition(
                 job["status"] = "returned"
             job.update(reviewer=agent, review=reason)
         elif active and agent == job.get("agent") and job["status"] == "working":
+            limit = job.get("claimed", now) + MAX_WORK_SECONDS
+            if now >= limit:
+                raise ValueError("Assignment duration exceeded")
             if action == "renew":
-                job["expires"] = now + LEASE_SECONDS
+                job["expires"] = (
+                    min(
+                        limit,
+                        now + LEASE_SECONDS,
+                        job.get("last_proof", job.get("claimed", now)) + LEASE_SECONDS,
+                    )
+                    if g.get("progress_plan")
+                    else now + LEASE_SECONDS
+                )
                 return dict(job)
             if action == "checkpoint":
                 job.setdefault("checkpoints", []).append(checkpoint(g, job, evidence))
-                job["expires"] = now + LEASE_SECONDS
+                job.update(expires=min(limit, now + LEASE_SECONDS), last_proof=now)
                 log(g, agent, action, item, "Verifiable progress recorded")
                 return dict(job)
             if action not in ("submit", "release"):

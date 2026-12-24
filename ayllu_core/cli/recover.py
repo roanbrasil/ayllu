@@ -59,7 +59,12 @@ def run(args, store, parser):
 
     contracts = None
     if getattr(args, "progress_plan", None):
-        from ayllu_core.coordination.progress import cycle, load_contracts
+        from ayllu_core.coordination.progress import cycle, funded, load_contracts
+
+        if not funded(g):
+            parser.error(
+                "--progress-plan requires a configured token budget with available capacity"
+            )
 
         contracts = load_contracts(args.progress_plan, source, Path(g["project"]))
     scope = None
