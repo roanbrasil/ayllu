@@ -168,3 +168,15 @@ Qwen groups related work by check. The local executor reuses successful results 
 At expiry the next coordinator pass hands the work to the eligible peer with the fewest open tasks, or replaces a single stalled reviewer. Each peer receives a task at most once. After that the item waits for the operator, with no further messages or model calls until someone claims it or its evidence or candidate run changes. Monitor shows the time to reassignment and the ETA that the working agent declared, or unknown.
 
 The first model call uses the standard tier. A failed call or inconclusive review can escalate after five minutes to the advanced tier when `AYLLU_ADVANCED=1` is set, under the existing token budget. The same role and model cannot repeat an identical request after an inconclusive result. If a client reports missing login, a blocked sandbox or a missing program, Ayllu stops calling it for an hour, keeps the task's attempts and asks the operator to restore access. Run Guardian outside another agent's sandbox, because that sandbox can hide the login or make the client's own directory read-only. Each item permits at most six automatic worker attempts per candidate run, including access errors. Qwen can retry a failed planning batch twice. Token reservations limit admission, but actual usage can exceed the forecast. Production votes and maintainer sign-off always remain separate.
+
+## Check account logins before Guardian starts
+
+For a team using Claude and Codex account logins, run the following as the user who runs Guardian, in the same environment as the service.
+
+```sh
+.venv/bin/python -m ayllu_core.cli.subscriptions
+```
+
+Add `--account-logins` to the Guardian command in the service launcher to repeat this check at startup. The process removes inherited API keys and provider overrides listed in `ayllu_core/cli/subscriptions.py` before starting workers. It calls only the two local login status commands. An unavailable CLI, timeout, unrecognized output or API key login stops startup without printing provider output. The parent shell remains unchanged.
+
+This checks Claude and Codex login methods at startup. It does not certify Google authentication, provider billing settings, overage charges, future logins or file permissions. A CLI can report a valid login and still lack permission to create its working files. Keep the service PATH explicit. Keep any previous coordinator stopped before starting another for the same mission.

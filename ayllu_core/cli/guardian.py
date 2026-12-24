@@ -58,7 +58,19 @@ def main():
         type=Path,
         help="Enable scoped planning and independent review for a pinned candidate",
     )
+    parser.add_argument(
+        "--account-logins",
+        action="store_true",
+        help="Strip inherited API keys and require Claude account and ChatGPT logins",
+    )
     args = parser.parse_args()
+    if args.account_logins:
+        from ayllu_core.cli.subscriptions import preflight
+
+        try:
+            print(preflight(), flush=True)
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.progress_plan and not args.follow_branch:
         parser.error("--progress-plan requires --follow-branch")
     if args.assignment_plan and not args.follow_branch:
