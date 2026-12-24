@@ -570,6 +570,15 @@ def roadmap_work(
 
 
 @server.tool()
+def jury_standby(thread: str, epoch: str, ready: bool = True) -> dict[str, Any]:
+    """Renew local juror readiness for ten minutes or withdraw it. Never casts a vote."""
+    from ayllu_core.coordination.jury_policy import standby
+
+    with mission(thread).transaction() as state:
+        return standby(state, args.agent, args.juror_model, epoch, ready)
+
+
+@server.tool()
 def goal_review(
     thread: str,
     epoch: str,

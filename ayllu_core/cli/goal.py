@@ -249,6 +249,18 @@ def main(argv=None, *, root=STATE):
     panel.add_argument("--with", dest="incoming", choices=(*REVIEWERS, "local"))
     for field in ("round", "reason", "model"):
         panel.add_argument("--" + field)
+    policy = sub.add_parser(
+        "jury-policy", help="Authorize one automatic rotation or disable it"
+    )
+    policy.add_argument("--thread", required=True)
+    policy.add_argument("--room", default="kafka-demo")
+    policy.add_argument("--round", required=True)
+    policy.add_argument("--reason", required=True)
+    mode = policy.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--replace", choices=REVIEWERS)
+    mode.add_argument("--disable", action="store_true")
+    policy.add_argument("--model")
+    policy.add_argument("--after-minutes", type=int, default=60)
     args = parser.parse_args(argv)
 
     try:
@@ -258,6 +270,25 @@ def main(argv=None, *, root=STATE):
             return 0
 
         store = Goals(args.room, args.thread, root=root)
+        if args.action == "jury-policy":
+            from ayllu_core.coordination.jury_policy import (
+                configure as configure_policy,
+            )
+
+            if args.disable and args.model:
+                parser.error("Remove --model when disabling rotation")
+            with store.transaction() as g:
+                configure_policy(
+                    g,
+                    args.round,
+                    args.replace,
+                    args.model,
+                    args.after_minutes,
+                    args.reason,
+                )
+                policy_state = g.get("jury_policy", {"state": "disabled"})
+            print(json.dumps(policy_state, indent=2))
+            return 0
         if args.action == "jury":
             from ayllu_core.coordination.goals import jury, rotate
 
@@ -287,6 +318,7 @@ def main(argv=None, *, root=STATE):
                 data = {
                     "round": g["round"],
                     "reviewers": jury(g),
+                    "policy": g.get("jury_policy"),
                     "model": g.get("juror_model"),
                     "changes": [
                         {
