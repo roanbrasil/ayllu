@@ -313,6 +313,7 @@ def update(g, agent, epoch, action, text, reason, item="", target="team"):
             )
         if agent in g["votes"]:
             raise ValueError("Already voted")
+        record.update(round=epoch, commit=g.get("commit"), revision=g["revision"])
         g["votes"][agent] = record
     else:
         raise ValueError("Unsupported action for this role")

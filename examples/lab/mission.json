@@ -1,0 +1,80 @@
+{
+  "body": {
+    "version": "ayllu-mission/1",
+    "policy": "all-three/1",
+    "eligible": [
+      "codex",
+      "gemini",
+      "claude"
+    ],
+    "candidate": {
+      "commit": "1111111111111111111111111111111111111111",
+      "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "round": "f2158a8cba524f50b8af0fde34a42a89",
+      "run": null
+    },
+    "mission_ref": "a1c61d5fd5a6af7a36af69cc14519e09bad2fcbce16c37b2804bde3fe3761f36",
+    "checks": [
+      {
+        "ref": "907e56e11990d0204a87d4eece56f3b0114ca31dd1b304e6dfcf89d7e10af634",
+        "passed": true
+      }
+    ],
+    "blockers": [],
+    "recommendations": [
+      {
+        "commit": "1111111111111111111111111111111111111111",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "round": "f2158a8cba524f50b8af0fde34a42a89",
+        "run": null,
+        "agent": "claude",
+        "ref": "ec1f2fde2b95775bee77a4fd002339433a0f39163864623969cbf68ba8d0faa1"
+      },
+      {
+        "commit": "1111111111111111111111111111111111111111",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "round": "f2158a8cba524f50b8af0fde34a42a89",
+        "run": null,
+        "agent": "codex",
+        "ref": "51203f596332ed98572e4358a38c0de0545ae990a28c132df99d982235c816c5"
+      },
+      {
+        "commit": "1111111111111111111111111111111111111111",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "round": "f2158a8cba524f50b8af0fde34a42a89",
+        "run": null,
+        "agent": "gemini",
+        "ref": "7bca3bb37b13486840907182e485f4190765005370d81602aa057572325d653c"
+      }
+    ],
+    "ballots": [
+      {
+        "commit": "1111111111111111111111111111111111111111",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "round": "f2158a8cba524f50b8af0fde34a42a89",
+        "run": null,
+        "agent": "claude",
+        "ref": "95440ab7ae794ea0d0a2b715b89803cf8586680e17214434e305b156c968d251"
+      },
+      {
+        "commit": "1111111111111111111111111111111111111111",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "round": "f2158a8cba524f50b8af0fde34a42a89",
+        "run": null,
+        "agent": "codex",
+        "ref": "200e0ff975e29c639b6580677ec61e529f5c33bd179680b92d5f5b85eb9bb1c6"
+      }
+    ],
+    "dissent": [],
+    "evidence": [
+      "200e0ff975e29c639b6580677ec61e529f5c33bd179680b92d5f5b85eb9bb1c6",
+      "51203f596332ed98572e4358a38c0de0545ae990a28c132df99d982235c816c5",
+      "7bca3bb37b13486840907182e485f4190765005370d81602aa057572325d653c",
+      "907e56e11990d0204a87d4eece56f3b0114ca31dd1b304e6dfcf89d7e10af634",
+      "95440ab7ae794ea0d0a2b715b89803cf8586680e17214434e305b156c968d251",
+      "a1c61d5fd5a6af7a36af69cc14519e09bad2fcbce16c37b2804bde3fe3761f36",
+      "ec1f2fde2b95775bee77a4fd002339433a0f39163864623969cbf68ba8d0faa1"
+    ]
+  },
+  "digest": "504cbf590271ff66eabc38db5a9e908a0646168173521dd988d8c658db184139"
+}

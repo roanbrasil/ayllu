@@ -1,0 +1,354 @@
+[
+  {
+    "task": "0",
+    "correct": false,
+    "copies": {
+      "models": [
+        "a",
+        "a",
+        "a"
+      ],
+      "families": [
+        "a",
+        "a",
+        "a"
+      ],
+      "votes": [
+        false,
+        false,
+        false
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    },
+    "mixed": {
+      "models": [
+        "a",
+        "b",
+        "c"
+      ],
+      "families": [
+        "a",
+        "b",
+        "c"
+      ],
+      "votes": [
+        false,
+        false,
+        false
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    }
+  },
+  {
+    "task": "1",
+    "correct": false,
+    "copies": {
+      "models": [
+        "a",
+        "a",
+        "a"
+      ],
+      "families": [
+        "a",
+        "a",
+        "a"
+      ],
+      "votes": [
+        false,
+        false,
+        false
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    },
+    "mixed": {
+      "models": [
+        "a",
+        "b",
+        "c"
+      ],
+      "families": [
+        "a",
+        "b",
+        "c"
+      ],
+      "votes": [
+        false,
+        false,
+        true
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    }
+  },
+  {
+    "task": "2",
+    "correct": false,
+    "copies": {
+      "models": [
+        "a",
+        "a",
+        "a"
+      ],
+      "families": [
+        "a",
+        "a",
+        "a"
+      ],
+      "votes": [
+        false,
+        false,
+        false
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    },
+    "mixed": {
+      "models": [
+        "a",
+        "b",
+        "c"
+      ],
+      "families": [
+        "a",
+        "b",
+        "c"
+      ],
+      "votes": [
+        false,
+        true,
+        false
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    }
+  },
+  {
+    "task": "3",
+    "correct": false,
+    "copies": {
+      "models": [
+        "a",
+        "a",
+        "a"
+      ],
+      "families": [
+        "a",
+        "a",
+        "a"
+      ],
+      "votes": [
+        false,
+        false,
+        false
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    },
+    "mixed": {
+      "models": [
+        "a",
+        "b",
+        "c"
+      ],
+      "families": [
+        "a",
+        "b",
+        "c"
+      ],
+      "votes": [
+        false,
+        true,
+        true
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    }
+  },
+  {
+    "task": "4",
+    "correct": false,
+    "copies": {
+      "models": [
+        "a",
+        "a",
+        "a"
+      ],
+      "families": [
+        "a",
+        "a",
+        "a"
+      ],
+      "votes": [
+        true,
+        true,
+        true
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    },
+    "mixed": {
+      "models": [
+        "a",
+        "b",
+        "c"
+      ],
+      "families": [
+        "a",
+        "b",
+        "c"
+      ],
+      "votes": [
+        true,
+        false,
+        false
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    }
+  },
+  {
+    "task": "5",
+    "correct": false,
+    "copies": {
+      "models": [
+        "a",
+        "a",
+        "a"
+      ],
+      "families": [
+        "a",
+        "a",
+        "a"
+      ],
+      "votes": [
+        true,
+        true,
+        true
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    },
+    "mixed": {
+      "models": [
+        "a",
+        "b",
+        "c"
+      ],
+      "families": [
+        "a",
+        "b",
+        "c"
+      ],
+      "votes": [
+        true,
+        false,
+        true
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    }
+  },
+  {
+    "task": "6",
+    "correct": false,
+    "copies": {
+      "models": [
+        "a",
+        "a",
+        "a"
+      ],
+      "families": [
+        "a",
+        "a",
+        "a"
+      ],
+      "votes": [
+        true,
+        true,
+        true
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    },
+    "mixed": {
+      "models": [
+        "a",
+        "b",
+        "c"
+      ],
+      "families": [
+        "a",
+        "b",
+        "c"
+      ],
+      "votes": [
+        true,
+        true,
+        false
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    }
+  },
+  {
+    "task": "7",
+    "correct": false,
+    "copies": {
+      "models": [
+        "a",
+        "a",
+        "a"
+      ],
+      "families": [
+        "a",
+        "a",
+        "a"
+      ],
+      "votes": [
+        true,
+        true,
+        true
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    },
+    "mixed": {
+      "models": [
+        "a",
+        "b",
+        "c"
+      ],
+      "families": [
+        "a",
+        "b",
+        "c"
+      ],
+      "votes": [
+        true,
+        true,
+        true
+      ],
+      "local": null,
+      "remote": 0,
+      "ms": 1
+    }
+  }
+]
