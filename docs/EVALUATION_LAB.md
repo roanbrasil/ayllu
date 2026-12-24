@@ -1,0 +1,64 @@
+# Evaluation lab
+
+Run these commands from the Ayllu repository after installing the Python dependencies. All examples except the explicit live transport test work offline. None casts a ballot or authorizes deployment.
+
+## Replay a decision (#40)
+
+```sh
+./ayllu lab verify examples/lab/mission.json
+./ayllu lab export --thread chaski-lab --room kafka-demo > mission.json
+./ayllu lab verify mission.json
+```
+
+The fixture returns `hold` because one ballot is missing. Export reads the last atomically saved snapshot without polling the broker. A replay describes that snapshot only. Check live status separately.
+
+The `ayllu-mission/1` body binds a commit, source fingerprint, review round and optional operations run to the `all-three/1` policy. It records check results, blocker references, eligible reviewers, independent recommendations, approval ballots and resolved or open objections. Recommendations apply to the candidate across ballot rotations. Every ballot must record its actual round and revision. Legacy ballots without this provenance require fresh review. Generated recommendations do not count. The AAP debate format remains unchanged.
+
+SHA-256 references replace private text and local paths. Only operators with the original state can inspect that evidence. Verification checks internal consistency and exact reference coverage. A party able to rewrite the entire record can recalculate the digest. Keep the original digest independently. The verifier cannot authenticate origin or establish that a check was truthful.
+
+## Score frozen patches (#41)
+
+```sh
+./ayllu lab demo
+work=$(mktemp -d)
+./ayllu lab freeze "$work/visible" > "$work/manifest.json"
+printf '%s\n' '{"p1":true,"p2":true,"p3":false,"p4":false}' > "$work/votes.json"
+./ayllu lab seal "$work/visible" "$work/votes.json" > "$work/sealed.json"
+pin=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["digest"])' "$work/sealed.json")
+./ayllu lab score "$work/visible" "$work/sealed.json" --digest "$pin"
+```
+
+For a blind trial mount only the visible directory read-only in a separate agent environment. Keep the evaluator source, manifest, votes and seal outside it. Record the digest independently before scoring. These public calibration cases cannot establish generalization to unseen code. The evaluator rejects unexpected files, symlinks, missing verdicts and edited fixtures. It tests the original functions corresponding to the frozen sources and never executes submitted files.
+
+All four patches pass visible checks. Three hidden trials per patch identify an inclusive fix, two incorrect boundaries and one alternating result. Rejected patches are scored too. Inconclusive labels are reported separately and excluded from both denominators. Divide false approvals by approved labelled patches to measure risk among approvals, and by all incorrect patches to measure missed defects.
+
+## Measure message limits (#42)
+
+```sh
+./ayllu lab messages --budget 16384
+./ayllu lab messages --budget 16384 --live
+```
+
+The first command serializes a fixed six-message transcript. The second creates six unique test rooms on configured Kafka and Chaski servers and verifies each accepted event by reading it back. Broker retention applies. The compact arm allows 40 words, the bounded arm 512 words and the reference arm sends content digests with local lookup. The existing chat and event byte caps apply. Each arm has the same cumulative envelope budget. Rejected messages are never shortened or retried. Transport failures abort the experiment.
+
+A local live run with default caps produced these application payload sizes. The byte counts include JSON wrappers and exclude network framing and artifact transfer.
+
+| Broker | Compact | Bounded | References |
+|---|---:|---:|---:|
+| Kafka | 601 B | 3,813 B | 1,332 B |
+| Chaski | 773 B | 4,243 B | 1,848 B |
+| Rejected per broker | 4 | 1 | 0 |
+
+Each reference caused a separate local artifact read. Read bytes are reported separately. Zero tokens means the replay invoked no model. The arms delivered different amounts of information, so these totals alone cannot establish token savings.
+
+## Compare panel errors (#43)
+
+```sh
+./ayllu lab panels examples/lab/panels.json
+```
+
+Supply one row per unique frozen task with a verified boolean correctness label and both panel results. Use the fixture as the JSON template. Hold the three seat identities and their order fixed across tasks. The copies arm repeats one model. The mixed arm uses three families. Record parallel elapsed milliseconds and total local and remote tokens for each panel. Enter null for unavailable token counts or abstaining votes.
+
+Unanimity requires three affirmative votes. Coverage is the share with all votes present. A missing vote prevents acceptance. Pairwise phi uses error indicators on jointly observed votes. Undefined correlations and zero denominators return null. A missing usage sample makes the corresponding total per correct acceptance unknown. All attempts contribute to known costs.
+
+The fixture enumerates eight equally frequent vote combinations on incorrect patches. The repeated votes have error correlation 1 and the independent votes 0. The paired delta is mixed minus copies. These are estimator checks, not provider measurements. No weights are trained. Intervals use 500 deterministic percentile bootstrap draws by task, preserving paired results. Undefined draws are counted and excluded from quantiles. Small examples have limited statistical power.

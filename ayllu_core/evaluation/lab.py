@@ -1,0 +1,70 @@
+"""Offline evidence and experiment commands. Only messages --live opens brokers."""
+
+import argparse
+import json
+from pathlib import Path
+
+from . import messages, panels, patches, record
+
+
+def load(path):
+    def unique(items):
+        obj = dict(items)
+        record.require(len(items) == len(obj))
+        return obj
+
+    return json.loads(path.read_text(), object_pairs_hook=unique)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="ayllu lab", description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    p = sub.add_parser("export")
+    p.add_argument("--room", default="kafka-demo")
+    p.add_argument("--thread", required=True)
+    for cmd in ("verify", "panels"):
+        sub.add_parser(cmd).add_argument("file", type=Path)
+    sub.add_parser("demo")
+    for cmd in ("freeze", "seal", "score"):
+        p = sub.add_parser(cmd)
+        p.add_argument("directory", type=Path)
+        if cmd != "freeze":
+            p.add_argument("file", type=Path)
+        if cmd == "score":
+            p.add_argument("--digest", required=True)
+    p = sub.add_parser("messages")
+    p.add_argument("--live", action="store_true")
+    p.add_argument("--budget", type=int, default=16384)
+    args = parser.parse_args()
+    try:
+        if args.action == "export":
+            from ayllu_core.coordination.goals import Goals
+
+            store = Goals(args.room, args.thread)
+            # Atomically replaced snapshot. Never refresh or mutate a live mission.
+            result = record.export(load(store.path))
+        elif args.action == "verify":
+            result = record.verify(load(args.file))
+        elif args.action == "panels":
+            result = panels.compare(load(args.file))
+        elif args.action == "freeze":
+            result = patches.freeze(args.directory)
+        elif args.action == "seal":
+            result = patches.seal(args.directory, load(args.file))
+        elif args.action == "score":
+            result = patches.score(args.directory, load(args.file), args.digest)
+        elif args.action == "demo":
+            result = patches.demo()
+        else:
+            result = [
+                messages.replay(b, m, args.budget, args.live)
+                for b in ("kafka", "chaski")
+                for m in ("compact", "relaxed", "reference")
+            ]
+        print(json.dumps(result, indent=2, allow_nan=False))
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

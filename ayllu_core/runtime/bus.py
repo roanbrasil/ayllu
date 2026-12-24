@@ -91,6 +91,9 @@ class Bus:
             "target": target,
             "timestamp": time.time(),
         }
+        return self._publish(event, compact=compact)
+
+    def _publish(self, event, *, compact):
         wire = encode_event(event, self.backend, compact=compact)
         if self.backend == "p2p":
             return dict(event, cursor=self.peer.publish(wire))
