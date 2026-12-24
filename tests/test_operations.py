@@ -66,6 +66,36 @@ class Operations(unittest.TestCase):
         self.assertNotIn("private diagnostic", str(self.team.bus.send.call_args))
         self.assertFalse(self.g["votes"])
 
+    def test_ballot_rotation_preserves_pinned_checks(self):
+        from ayllu_core.coordination.candidate import pin
+
+        self.g.update(commit=self.base, clean=True, check_plan="test")
+        pin(self.g, self.base, self.repo, self.plan())
+
+        def rotate(names):
+            self.g["round"] = "new-ballot"
+            return names[0], 5, 1
+
+        self.assertEqual(
+            run(self.store, self.team, self.repo, self.plan(), rotate), "passed"
+        )
+        self.assertFalse(self.g["votes"])
+
+    def test_new_run_invalidates_old_checks(self):
+        from ayllu_core.coordination.candidate import pin
+
+        self.g.update(commit=self.base, clean=True, check_plan="test")
+        pin(self.g, self.base, self.repo, self.plan())
+
+        def replace(names):
+            pin(self.g, self.base, self.repo, self.plan())
+            return names[0], 5, 1
+
+        self.assertEqual(
+            run(self.store, self.team, self.repo, self.plan(), replace), "stale"
+        )
+        self.team.bus.send.assert_not_called()
+
     def test_dirty_candidate(self):
         (self.repo / "untracked").touch()
         self.assertEqual(self.execute(), "candidate_changed")
