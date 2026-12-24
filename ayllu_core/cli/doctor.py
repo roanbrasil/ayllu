@@ -88,6 +88,13 @@ def report(g, health, pulse, services, now):
             )
         if status in ("waiting", "blocked") and heartbeat["target"]:
             notes.append(f"{role} needs a reply from {heartbeat['target']}.")
+        access = g.get("client_access", {}).get(role, {})
+        if access.get("until", 0) > now:
+            peers[role]["provider_error"] = access["error"]
+            peers[role]["retry_after_s"] = int(access["until"] - now)
+            notes.append(
+                f"{role} unavailable ({access['error']}). Retry in {peers[role]['retry_after_s']}s."
+            )
         if role in g["errors"]:
             reason = {
                 "AuthenticationRequired": "Restore CLI login",

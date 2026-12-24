@@ -282,3 +282,20 @@ journalctl --user -u ayllu-local-juror@chaski-lab -n 15 --no-pager
 The process checks every minute. An installed model and available token reservation capacity are necessary for standby. The ten-minute lease expires after the process stops. Once seated, the juror waits for clean validation and resolved items. It must produce a new decision for the approval phase after all independent recommendations arrive. A wrong commit, incomplete list of checks or items, truncated response or model refusal withholds endorsement. The operator can inspect the last turn through `goal jury`. A hold suppresses repeat calls on unchanged evidence in the same phase. Evidence packets above 12,000 JSON bytes require scope reduction. Private sign-off references stay out of the packet.
 
 Actual usage is settled even for stale responses. If the model connection drops before counts return, inspect the pending reservation with `goal budget` and reconcile measured usage before retrying. The service restarts on process failure. To stop it, run `systemctl --user disable --now ayllu-local-juror@chaski-lab`. Stopping the service does not change the seated jury.
+
+### Provider failover during managed progress
+
+The Guardian records provider failures per mission and CLI identity. Antigravity uses the Gemini seat. Failed CLI diagnostics and structured error envelopes are classified locally. Successful answers mentioning quota errors do not change provider health. The mission records the category and next eligible attempt time without retaining the raw diagnostic.
+
+| Signal | Initial wait |
+|---|---|
+| Quota or credits exhausted | 1 hour |
+| Request rate limit | 5 minutes |
+| Service unavailable | 2 minutes |
+| Authentication required, local policy block or missing CLI | 1 hour |
+
+Repeated quota, rate or availability failures double the wait up to 24 hours. These are local retry intervals. The provider may reset credits later. The next eligible work request tests recovery without a separate billable probe. A valid response clears the cooldown. Unknown token counts still require reconciliation.
+
+With managed progress enabled, a failed planning call can hand off unclaimed work. A single unacknowledged review assigned by the scheduler can move to an eligible peer. The transfer keeps the original evidence and ticket. Automatic selection excludes the owner, finding author, executor, previously attempted reviewers and unavailable peers. The replacement acts under its own identity on a subsequent cycle. Explicitly named reviewers, dual reviews and accepted work remain protected. When no replacement is available the item waits under the existing call cap. A successful heartbeat alone does not restore access.
+
+Check Mission Control or `./ayllu doctor --thread chaski-lab` for the error category and retry delay. Restore login or permissions for access errors. A provider cooldown can inform an armed jury policy. It does not authorize a vote, waive private sign-off or change the final panel by itself.

@@ -177,6 +177,7 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
             }
             agents = {}
             from ayllu_core.coordination.assignments import responsibilities
+            from ayllu_core.coordination.providers import COOLDOWNS, locked_out
 
             for role in REVIEWERS:
                 peer = c.get("peers", {}).get(role, {})
@@ -189,6 +190,7 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                     if peer
                     else "unknown"
                 )
+                issue = locked_out(g, role, now) or g["errors"].get(role)
                 agents[role] = {
                     "can_reconnect": role in reconnect_clients
                     and store.room == "kafka-demo",
@@ -204,11 +206,15 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                     "due": peer.get("due"),
                     "target": peer.get("target"),
                     "pending": None if "ack" in h else h.get("cursor"),
-                    "error": bool(g["errors"].get(role)),
-                    "review_error": g["errors"].get(role)
-                    if g["errors"].get(role)
-                    in ("PolicyBlocked", "AuthenticationRequired", "FileNotFoundError")
-                    else None,
+                    "error": bool(issue),
+                    "review_error": issue if issue in COOLDOWNS else None,
+                    "retry_after_s": max(
+                        0,
+                        int(
+                            g.get("client_access", {}).get(role, {}).get("until", 0)
+                            - now
+                        ),
+                    ),
                 }
             return {
                 "plan": next_steps(g),

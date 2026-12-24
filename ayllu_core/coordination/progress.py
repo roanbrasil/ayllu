@@ -16,11 +16,11 @@ from ayllu_core.coordination.goals import REVIEWERS, digest, log
 from ayllu_core.runtime.team import MODEL, POLICY
 from ayllu_core.runtime.workers import AGY_MODEL, invoke, paused
 
+from .providers import COOLDOWNS, failed, locked_out, recovered, redirect
+
 STALL = 1200
 RETRY = 300
 PLAN_TRIES = 3
-ACCESS_RETRY = 3600
-ACCESS_ERRORS = ("AuthenticationRequired", "PolicyBlocked", "FileNotFoundError")
 
 
 def funded(g):
@@ -60,12 +60,6 @@ def peers(item):
         and r
         not in (item["owner"], item.get("agent"), item.get("work", {}).get("agent"))
     ]
-
-
-def locked_out(g, role, now):
-    """Name the access problem that stops a client, until its next hourly probe."""
-    entry = g.get("client_access", {}).get(role, {})
-    return entry.get("error") if entry.get("until", 0) > now else None
 
 
 def pick(g, options, key="", now=None):
@@ -139,6 +133,12 @@ def observe(g, now):
             row["owner"] = ",".join(
                 r for r in job.get("reviewers", []) if r not in job.get("approvals", {})
             )
+        if row.get("awaiting_probe") == row["owner"] and status in (
+            "submitted",
+            "queued",
+        ):
+            # Give the first real request after cooldown a chance before stall handling.
+            continue
         if now >= due - 300 and now < due and not row.get("warned"):
             log(
                 g,
@@ -159,10 +159,13 @@ def observe(g, now):
             continue
         if status == "submitted":
             if (
-                job.get("previous_reviewer")
+                not (job.get("auto_review") or job.get("managed_review"))
+                or job.get("previous_reviewer")
                 or len(job.get("reviewers", [])) != 1
                 or job.get("approvals")
             ):
+                continue
+            if locked_out(g, job["reviewers"][0], now):
                 continue
             route["reviewers"] = sorted({*route["reviewers"], *job["reviewers"]})
             others = [r for r in peers(item) if r not in route["reviewers"]]
@@ -435,6 +438,7 @@ def cycle(store, team, plan, contracts):
                     reviewers=[pick(g, reviewers, k, now)],
                 )
                 job = item["work"]
+                job["managed_review"] = True
                 job["bundle"] = digest(selected)
                 observe(g, now)
                 row = g["progress"][k]
@@ -452,6 +456,7 @@ def cycle(store, team, plan, contracts):
         for entry in work:
             attempt, key, role, selected = entry
             if paused(role):
+                redirect(g, key, role, now)
                 continue
             model = POLICY[role][
                 "advanced"
@@ -478,14 +483,22 @@ def cycle(store, team, plan, contracts):
         if not work:
             return "idle"
         blocked = [entry for entry in work if locked_out(g, entry[2], now)]
+        moved = False
         for _, k, role, *_ in blocked:
+            if redirect(g, k, role, now):
+                moved = True
+                continue
+            g["progress"][k]["awaiting_probe"] = role
             g["progress"][k]["action"] = (
                 f"{role} CLI unavailable, {locked_out(g, role, now)}. "
                 "Operator must restore access"
+                if locked_out(g, role, now)
+                in ("AuthenticationRequired", "PolicyBlocked", "FileNotFoundError")
+                else f"{role} cooling down. Waiting for retry or an eligible reviewer"
             )
         work = [entry for entry in work if entry not in blocked]
         if not work:
-            return "access_required"
+            return "failover" if moved else "access_required"
         attempt, key, role, selected, model, pair = min(
             work, key=lambda entry: entry[:3]
         )
@@ -498,6 +511,9 @@ def cycle(store, team, plan, contracts):
         ticket = item.get("work", {}).get("ticket")
         g.setdefault("progress_pairs", {})[pair] = run
         row = g["progress"][key]
+        if row.pop("awaiting_probe", None):
+            row.update(since=now, due=now + STALL)
+            row.pop("warned", None)
         row.update(
             model=model,
             attempts=attempt + 1,
@@ -537,20 +553,19 @@ def cycle(store, team, plan, contracts):
         row = g["progress"][key]
         reason = result["reason"][:240]
         row["action"] = " ".join(reason.split())
-        if result["verdict"] == "error" and reason in ACCESS_ERRORS:
+        if result["verdict"] == "error" and reason in COOLDOWNS:
             # The task did not fail. Return its attempt and stop calling this client.
             row["attempts"] = attempt
             row.pop("retry", None)
             g["progress_pairs"].pop(pair, None)
-            g.setdefault("client_access", {})[role] = {
-                "error": reason,
-                "until": now + ACCESS_RETRY,
-            }
-            log(g, "chair", "access_required", role, reason)
-            g["pending"][-1].update(target="operator")
+            failed(g, role, reason, time.time())
+            if redirect(g, key, role, time.time()):
+                return "failover"
+            row["awaiting_probe"] = role
             return "access_required"
         if result["verdict"] == "error":
             return "retry"
+        recovered(g, role, now)
         if analysis_only:
             row["attempts"] = 2
             log(
