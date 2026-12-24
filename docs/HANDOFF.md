@@ -225,3 +225,33 @@ Configure the dedicated local review client to launch this MCP server.
 The model label is operator-configured and must match the seat. It provides no remote attestation. The command starts a tool server only. A separate client running that model must inspect the evidence and submit its own recommendation and vote through goal_review. Automated summaries have no voting authority. Keep the review session independent of execution.
 
 Rotation archives prior recommendations and votes in local mission state. The audit records both panels, model labels, reason, time, revision and rounds. The operator command omits archived ballot bodies from its output. All three current jurors must recommend again and approve the same round. Existing task evidence, validation requirements and private sign-off remain in force. Returning Gemini requires a fresh round too. Use the latest round with `--replace local --with gemini --reason "Quota restored"` and omit the model argument.
+
+### Preauthorize a single substitution
+
+The Guardian can evaluate one local replacement after each successful coordination cycle. This feature starts disabled. It requires a Guardian with Qwen monitoring and a separate MCP client configured with the matching `--juror-model`. Use the latest round from `goal jury` to arm the policy.
+
+```bash
+./ayllu goal jury-policy --thread chaski-lab --round ROUND_FROM_OUTPUT \
+  --replace gemini --model qwen3:30b-a3b --after-minutes 60 \
+  --reason "Weekly quota interruption"
+./ayllu goal jury --thread chaski-lab
+```
+
+The delay defaults to 60 minutes and accepts 15 to 10080 minutes. The Guardian starts timing when it observes a configured provider pause, an active client access block or a previously observed heartbeat that expired while both other jurors remain reachable. For heartbeat loss the delay starts after the heartbeat TTL. A recovery or a change of cause resets the timer. No inference is needed for this decision.
+
+The standby client reads the latest round from goal_status and calls `jury_standby` with thread, epoch and ready set to true every five minutes while able to review. Set ready to false to withdraw. Readiness expires after ten minutes or when the round changes. The lease is a client declaration. Ollama availability alone cannot prove a reviewer is listening.
+
+| Policy state | Meaning |
+|---|---|
+| armed | Monitoring for a qualifying interruption |
+| waiting | Delay in progress |
+| candidate_unavailable | Validation worker, checkout or pinned run needs attention |
+| manual_decision | Existing ballots or unresolved rejection prevent automatic replacement |
+| waiting_for_standby | The local client needs a current lease and must be unpaused |
+
+A successful manual or automatic rotation consumes the policy. The current panel stays in place when the original provider recovers. This prevents repeated ballot resets. Inspect the audit with `goal jury`. To cancel a pending authorization use the current round.
+
+```bash
+./ayllu goal jury-policy --thread chaski-lab --round ROUND_FROM_OUTPUT \
+  --disable --reason "Provider restored"
+```

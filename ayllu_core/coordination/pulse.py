@@ -366,6 +366,10 @@ def coordinate(store, team, choose=prioritize):
                 current.pop("coordination_error", None)
                 current["coordination"] = {**state, "checked": time.time(), "ttl": TTL}
                 rebalance(current, time.time())
+                if current.get("jury_policy"):
+                    from .jury_policy import evaluate
+
+                    evaluate(current, time.time())
 
 
 def rebalance(g, now):

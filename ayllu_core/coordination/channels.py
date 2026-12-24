@@ -136,6 +136,9 @@ def compact(g, offset):
     state = g.get("coordination", {})
     return {
         "status": snapshot["status"],
+        "reviewers": snapshot["reviewers"],
+        "juror_model": g.get("juror_model"),
+        "rotation": g.get("jury_policy", {}).get("state", "disabled"),
         "assistance": list(g.get("assistance", {}).values())[:5],
         "candidate_issue": snapshot["candidate_issue"],
         "run": g.get("manifest", {}).get("run"),

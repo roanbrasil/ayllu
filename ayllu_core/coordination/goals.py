@@ -260,7 +260,12 @@ def jury(g):
     return seats
 
 
-def rotate(g, epoch, outgoing, incoming, reason, model=None):
+def validate_juror_model(model):
+    if not model or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_:./-]{0,159}", model):
+        raise ValueError("Name the local model")
+
+
+def rotate(g, epoch, outgoing, incoming, reason, model=None, *, automatic=False):
     """Operator decision, compare-and-swap under the mission lock."""
     before = jury(g)
     if epoch != g["round"]:
@@ -272,8 +277,7 @@ def rotate(g, epoch, outgoing, incoming, reason, model=None):
     ):
         raise ValueError("Replace one sitting juror with a distinct eligible member")
     if incoming == "local":
-        if not model or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_:./-]{0,159}", model):
-            raise ValueError("Name the local model")
+        validate_juror_model(model)
     elif model is not None:
         raise ValueError("Only a local juror needs a model")
     reason = required_text(reason)
@@ -296,11 +300,20 @@ def rotate(g, epoch, outgoing, incoming, reason, model=None):
         "reason": reason,
         "time": time.time(),
     }
+    policy = g.pop("jury_policy", None)
+    if automatic:
+        event["policy"] = policy
     g.setdefault("jury_changes", []).append(event)
     g.update(
         jury=after, juror_model=model, round=new_round, votes={}, recommendations={}
     )
-    log(g, "operator", "jury_changed", f"{outgoing} -> {incoming}", reason)
+    log(
+        g,
+        "chair" if automatic else "operator",
+        "jury_changed",
+        f"{outgoing} -> {incoming}",
+        reason,
+    )
     g["pending"][-1].update(targets=after, round=new_round)
     return after
 
