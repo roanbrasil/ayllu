@@ -139,7 +139,7 @@ function draw(d){
  list.replaceChildren()
  for(const [id,r] of Object.entries(p.progress||{})){
  const line=document.createElement('p')
- line.textContent=[id,r.owner,'No new evidence for '+Math.floor(r.idle/60)+' min',r.eta>0?'Reassign in '+Math.ceil(r.eta/60)+' min':'Handoff due',r.estimate!=null?"Call ETA ≤ "+r.estimate+"s":"",r.group,r.model,r.action].filter(Boolean).join(' · ')
+ line.textContent=[id,r.owner,'No new evidence for '+Math.floor(r.idle/60)+' min',r.eta==null?'':r.eta>0?'Reassign in '+Math.ceil(r.eta/60)+' min':'Handoff due',r.estimate==null?'Completion unknown':r.estimate>0?'Declared ETA '+Math.ceil(r.estimate/60)+' min':'Declared ETA passed',r.group,r.model,r.action].filter(Boolean).join(' · ')
  list.append(line)
  }
  const first=p.steps[0]

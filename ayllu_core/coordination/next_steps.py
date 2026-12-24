@@ -159,7 +159,10 @@ def display(plan):
     lines.append(f"{plan['stage']} · {plan['closed']}/{plan['total']} items closed")
     for k, row in plan.get("progress", {}).items():
         lines.append(
-            f"{k} · {row['owner']} · idle {row['idle']}s · handoff in {row['eta']}s · {row['group']} · {row['model']} · {row['action']}"
+            f"{k} · {row['owner']} · idle {row['idle']}s · "
+            + ("" if row["eta"] is None else f"handoff in {row['eta']}s · ")
+            + f"estimate {'unknown' if row['estimate'] is None else str(row['estimate']) + 's'}"
+            + f" · {row['group']} · {row['model']} · {row['action']}"
         )
     lines.append("Next · " + plan["next"])
     for key in ("reviews_due", "votes_due"):

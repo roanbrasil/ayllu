@@ -1,9 +1,18 @@
+import time
 import unittest
 from unittest.mock import patch
 
 from ayllu_core.coordination.assignments import transition
 from ayllu_core.coordination.goals import digest
-from ayllu_core.coordination.progress import STALL, cycle, observe, timeline
+from ayllu_core.coordination.progress import (
+    PLAN_TRIES,
+    STALL,
+    cycle,
+    observe,
+    pick,
+    plan_queue,
+    timeline,
+)
 from tests import test_scoped
 
 
@@ -70,6 +79,7 @@ class Progress(unittest.TestCase):
         self.assertEqual(self.tick(), "stale")
         self.assertFalse(self.g["votes"])
 
+    @patch.dict("os.environ", {"AYLLU_ADVANCED": "1"})
     @patch("ayllu_core.coordination.progress.review")
     def test_escalate(self, review):
         review.side_effect = TimeoutError
@@ -103,3 +113,128 @@ class Progress(unittest.TestCase):
         self.assertEqual(self.tick(), "gap")
         self.assertEqual(invoke.call_args.args[:2], ("agy", AGY_MODEL))
         self.assertNotIn("resolution", self.g["items"]["C2"])
+
+    @patch("ayllu_core.coordination.progress.review")
+    def test_advanced_needs_opt_in(self, review):
+        review.return_value = {"verdict": "incomplete", "reason": "needs more proof"}
+        with patch.dict("os.environ", {"AYLLU_ADVANCED": "0"}):
+            self.assertEqual(self.tick(), "gap")
+            self.g["progress"]["C2"]["retry"] = 0
+            self.assertEqual(self.tick(), "idle")
+        review.assert_called_once()
+
+    def day(self, reply):
+        """Run 24 simulated hours, one cycle per minute."""
+        clock = [time.time()]
+        with (
+            patch("time.time", lambda: clock[0]),
+            patch(
+                "ayllu_core.coordination.progress.review", return_value=reply
+            ) as review,
+        ):
+            for _ in range(24 * 60):
+                self.tick()
+                clock[0] += 60
+        return review.call_count
+
+    def count(self, action):
+        return sum(row["action"] == action for row in self.g["history"])
+
+    def test_day_without_coverage_stops(self):
+        self.file.write_text("no tests")
+        calls = self.day({"verdict": "incomplete", "reason": "write the check"})
+        self.assertLessEqual(calls, 3)
+        self.assertLessEqual(self.count("reassigned"), 2)
+        self.assertEqual(self.count("operator_needed"), 1)
+        self.assertEqual(timeline(self.g, time.time())["C2"]["owner"], "operator")
+        self.assertIsNone(timeline(self.g, time.time())["C2"]["eta"])
+
+    def test_day_of_inconclusive_reviews_stops(self):
+        calls = self.day({"verdict": "incomplete", "reason": "needs more proof"})
+        self.assertLessEqual(calls, 2)
+        self.assertEqual(self.count("operator_needed"), 1)
+        self.assertEqual(self.g["items"]["C2"]["work"]["status"], "submitted")
+
+    def test_new_work_restarts_a_stopped_item(self):
+        self.file.write_text("no tests")
+        self.day({"verdict": "incomplete", "reason": "write the check"})
+        transition(self.g, "claude", "claim", "C2", "r")
+        observe(self.g, time.time())
+        self.assertEqual(self.g["progress"]["C2"]["phase"], "working")
+
+    @patch("ayllu_core.coordination.assignments.STATE")
+    def test_checkpoint_keeps_long_work(self, state):
+        g, root = self.g, self.store.path.parent.resolve()
+        state.__truediv__.side_effect = lambda name: root / name
+        state.resolve.return_value = root
+        clock = [time.time()]
+        with patch("time.time", lambda: clock[0]):
+            ticket = transition(g, "codex", "claim", "C2", "r")["ticket"]
+            observe(g, clock[0])
+
+            def report(name):
+                transition(g, "codex", "checkpoint", "C2", "r", ticket, name)
+
+            for minute in range(1, 41):
+                clock[0] += 60
+                if minute % 15 == 0:
+                    (root / "log").write_text(f"round {minute}")
+                    report("file:log")
+                    with self.assertRaisesRegex(ValueError, "already"):
+                        report("file:log")
+                observe(g, clock[0])
+            for bad in ("still working", "file:../outside", "commit:" + "0" * 40):
+                with self.assertRaises(ValueError):
+                    report(bad)
+            self.assertEqual(g["items"]["C2"]["work"]["ticket"], ticket)
+            clock[0] += STALL
+            observe(g, clock[0])
+        self.assertNotIn("work", g["items"]["C2"])
+
+    def test_work_goes_to_the_least_loaded_peer(self):
+        for n in range(3):
+            self.g["items"][f"idea-{n}"] = {
+                "text": "x",
+                "owner": "codex",
+                "closure": "peer",
+            }
+        self.assertEqual(pick(self.g, ["codex", "claude"]), "claude")
+
+    def test_failed_planner_is_asked_again(self):
+        with patch(
+            "ayllu_core.coordination.progress.propose", side_effect=ValueError
+        ) as ask:
+            for _ in range(5):
+                plan_queue(self.store, None, self.plan)
+                if "retry" in self.g["coverage"]["C2"]:
+                    self.g["coverage"]["C2"]["retry"] = 0
+        self.assertEqual(ask.call_count, PLAN_TRIES)
+
+    def test_estimate_is_declared_or_unknown(self):
+        now = time.time()
+        transition(self.g, "codex", "claim", "C2", "r")
+        observe(self.g, now)
+        self.assertIsNone(timeline(self.g, now)["C2"]["estimate"])
+        self.g["coordination"] = {
+            "peers": {
+                "codex": {"mode": "working", "started": now + 5, "due": now + 600}
+            }
+        }
+        self.assertEqual(timeline(self.g, now)["C2"]["estimate"], 600)
+
+    @patch("ayllu_core.coordination.progress.review")
+    def test_client_without_access_is_not_called_again(self, review):
+        class AuthenticationRequired(RuntimeError):
+            pass
+
+        review.side_effect = AuthenticationRequired
+        for _ in range(5):
+            self.assertEqual(self.tick(), "access_required")
+        review.assert_called_once()
+        row = self.g["progress"]["C2"]
+        self.assertEqual(row["attempts"], 0)
+        self.assertIn("Operator must restore access", row["action"])
+        for entry in self.g["client_access"].values():
+            entry["until"] = 0
+        self.tick()
+        self.assertEqual(review.call_count, 2)

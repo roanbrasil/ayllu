@@ -516,6 +516,7 @@ def roadmap_work(
     action: Literal[
         "claim",
         "renew",
+        "checkpoint",
         "release",
         "submit",
         "accept",
@@ -529,7 +530,9 @@ def roadmap_work(
 ) -> dict[str, Any]:
     """Submit with one or two reviewers. Each must acknowledge then accept or return.
     Claim an eligible item for 20 minutes. Pass the ticket for later actions. Use the full
-    goal_status revision. Submit and review with concise, non-sensitive evidence."""
+    goal_status revision. Submit and review with concise, non-sensitive evidence.
+    Renewals do not extend the evidence deadline. For longer work, checkpoint with evidence
+    commit:<full sha> or file:<path inside .state> before 20 minutes pass."""
     from ayllu_core.coordination.assignments import transition
 
     with mission(thread).transaction() as state:
@@ -543,7 +546,7 @@ def roadmap_work(
             evidence,
             reviewers=reviewers,
         )
-    if action in ("claim", "renew", "acknowledge"):
+    if action in ("claim", "renew", "checkpoint", "acknowledge"):
         from ayllu_core.coordination.heartbeat import announce_work
 
         announce_work(team.bus, thread, args.agent, result)
@@ -552,7 +555,7 @@ def roadmap_work(
             "working",
             result["heartbeat"].get("cursor"),
             ticket
-            if action == "renew"
+            if action in ("renew", "checkpoint")
             else result.get("ticket")
             if action == "claim"
             else None,

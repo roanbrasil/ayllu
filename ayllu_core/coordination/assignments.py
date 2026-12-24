@@ -1,8 +1,12 @@
 """Lease roadmap work to one MCP client and require independent evidence review."""
 
+import hashlib
+import re
+import subprocess
 import time
 import uuid
 
+from ayllu_core.collaboration.workspace import git
 from ayllu_core.coordination.goals import (
     REVIEWERS,
     assignable,
@@ -10,8 +14,41 @@ from ayllu_core.coordination.goals import (
     log,
     required_text,
 )
+from ayllu_core.runtime.team import STATE
 
 LEASE_SECONDS = 1200
+MAX_CHECKPOINTS = 12
+
+
+def checkpoint(g, job, reference):
+    """Return a digest for new, inspectable work. Text alone never counts as progress."""
+    kind, _, value = required_text(reference, 500).partition(":")
+    if kind == "commit" and re.fullmatch("[0-9a-f]{40}", value):
+        source = g.get("development_project") or g["project"]
+        try:
+            made = int(git(source, "show", "-s", "--format=%ct", value + "^{commit}"))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            raise ValueError("Commit not found in the mission repository") from None
+        proof = value
+    elif kind == "file":
+        path = (STATE / value).resolve()
+        if not path.is_relative_to(STATE.resolve()) or not path.is_file():
+            raise ValueError("Name a file inside the .state directory")
+        made = path.stat().st_mtime
+        digest = hashlib.sha256()
+        with path.open("rb") as f:
+            while block := f.read(1 << 20):
+                digest.update(block)
+        proof = digest.hexdigest()
+    else:
+        raise ValueError("Use commit:<full sha> or file:<path inside .state>")
+    if made < int(job.get("claimed", 0)):
+        raise ValueError("Checkpoint predates this assignment")
+    if proof in job.get("checkpoints", []):
+        raise ValueError("Checkpoint already recorded")
+    if len(job.get("checkpoints", [])) >= MAX_CHECKPOINTS:
+        raise ValueError("Checkpoint limit reached. Submit or release the work")
+    return proof
 
 
 def transition(
@@ -57,6 +94,7 @@ def transition(
             "agent": agent,
             "ticket": uuid.uuid4().hex,
             "status": "working",
+            "claimed": now,
             "expires": now + LEASE_SECONDS,
             "revision": revision,
             "signature": g["signature"],
@@ -139,6 +177,11 @@ def transition(
         elif active and agent == job.get("agent") and job["status"] == "working":
             if action == "renew":
                 job["expires"] = now + LEASE_SECONDS
+                return dict(job)
+            if action == "checkpoint":
+                job.setdefault("checkpoints", []).append(checkpoint(g, job, evidence))
+                job["expires"] = now + LEASE_SECONDS
+                log(g, agent, action, item, "Verifiable progress recorded")
                 return dict(job)
             if action not in ("submit", "release"):
                 raise ValueError("Invalid assignment action")
