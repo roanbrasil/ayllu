@@ -127,7 +127,7 @@ function inspect(){
 }
 function draw(d){
  data=d;offline=false
- $('back').href='/activity?thread='+encodeURIComponent(d.thread);$('mission').textContent=(d.context?.title?d.context.title+' · ':'')+d.thread+' / '+d.room+' / '+d.commit.slice(0,12)+(d.candidate_issue?' · '+d.candidate_issue:'')+(d.assistance?.length?' · Follow-up: '+d.assistance.map(x=>x.owner).join(', '):'')
+ $('back').href='/activity?thread='+encodeURIComponent(d.thread);$('mission').textContent=(d.context?.title?d.context.title+' · ':'')+d.thread+' / '+d.room+' / '+d.commit.slice(0,12)+(d.development_commit?' · Development '+d.development_commit.slice(0,12):'')+(d.candidate_issue?' · '+d.candidate_issue:'')+(d.assistance?.length?' · Follow-up: '+d.assistance.map(x=>x.owner).join(', '):'')
  $('sync').textContent='Updated '+new Date().toLocaleTimeString()+' · 5s refresh'
  $('error').textContent=!d.online?'Kafka unavailable · Showing last known messages':d.error?'Coordinator poll failed. Check watcher logs.':''
  $('broker').textContent=d.online?'Online':'Offline'

@@ -67,6 +67,14 @@ def main():
     repo = args.repo.resolve(strict=True)
     store = Goals(args.room, args.thread)
     with store.transaction() as g:
+        if g.get("isolated_commit") and str(repo) == g["development_project"]:
+            repo = Path(g["project"])
+        if (
+            g.get("isolated_commit")
+            and args.candidate_repo
+            and args.candidate_repo.resolve() != repo
+        ):
+            parser.error("Use the isolated mission checkout as the candidate")
         if g["project"] != str(repo):
             parser.error("Wrong project for this goal")
         if args.resume:
@@ -83,11 +91,14 @@ def main():
         monitor(Team("kafka", args.room, "langchain"), store, args.auto_review)
         return
     plan = args.plan.resolve(strict=True)
-    if plan.is_relative_to(repo):
+    if plan.is_relative_to(repo) or plan.is_relative_to(args.repo.resolve()):
         parser.error("Use a trusted plan outside the checkout")
     lock_path = loop_path(repo, args.room, args.thread).with_name("lock")
     with store.path.with_suffix(".guardian").open("a") as guard:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with store.transaction() as selected:
+            if selected["project"] != str(repo):
+                parser.error("Mission checkout changed while starting Guardian")
         base = [sys.executable, "-m", "ayllu_core"]
         common = [
             "--repo",

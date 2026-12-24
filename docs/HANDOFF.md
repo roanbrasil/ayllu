@@ -75,3 +75,23 @@ For missions with a trusted operations plan, first stop the watcher and finish o
 Restart the Guardian with the same candidate and plan. Pinning creates a new run and clears previous recommendations and approvals. Prior operations reports remain in the local mission file under `previous_runs`. The command never switches a branch. A different checkout, modified plan or dirty candidate blocks approval. Correct the inputs and pin again. Older operations reports without a run ID require a fresh run. Missions without operations checks can continue without pinning.
 
 Read `candidate_issue` and `assistance` in MCP `goal_status`. The monitor shows the operator warning and the current follow-up owner. A follow-up asks for help without transferring a lease. Circular waits trigger assistance immediately. A request with no answer or handoff without a receipt triggers assistance after 15 minutes. The coordinator asks one available reviewer, waits 15 minutes, then tries one alternate before escalating to the operator. If nobody is available it escalates immediately. A ping or lease renewal alone does not count as progress.
+
+### Isolate a mission from development branches
+
+For missions with an operations plan, stop the Guardian and watcher before changing the validation checkout. Use the full SHA agreed by reviewers. The example takes the current committed revision of a registered project. Uncommitted edits stay in the development checkout.
+
+```sh
+SHA=$(git -C "$PROJECT" rev-parse HEAD)
+CANDIDATE=$(./ayllu goal isolate --thread chaski-lab --commit "$SHA")
+./ayllu guardian --thread chaski-lab --repo "$PROJECT" --plan "$CHECKS" \
+  --watch-qwen --candidate-repo "$CANDIDATE" --operations-plan "$PLAN"
+```
+
+Keep both trusted plans outside the repositories. Set the operations plan base to the selected SHA. Guardian resolves the original project to the detached checkout and runs the validation loop there. After the first cycle, bind the check definitions in another terminal.
+
+```sh
+./ayllu goal pin --thread chaski-lab --commit "$SHA" \
+  --candidate-repo "$CANDIDATE" --operations-plan "$PLAN"
+```
+
+The monitor labels the independent development HEAD. A branch switch there leaves the mission untouched. Selecting the same clean checkout again returns its path and preserves votes. Selecting another commit archives the prior run and requires fresh checks and a new pin. Old clones remain on disk for inspection. Each clone consumes storage for a full local copy. Restart the web server with the selected candidate and plan if it was already running.
