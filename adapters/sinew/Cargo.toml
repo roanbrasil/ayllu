@@ -2,6 +2,7 @@
 name="ayllu-sinew"
 version="0.1.0"
 edition="2021"
+license="Apache-2.0"
 [dependencies]
 sinew-core={path="../../.sinew/crates/sinew-core",default-features=false}
 tokio={version="1",features=["macros","rt-multi-thread"]}

@@ -51,6 +51,10 @@ Start with the [three-terminal Kafka sample](docs/KAFKA_TEAM.md). Run `./ayllu s
 - [Inspect a voting decision](protocol/aap/SPEC.md) and [convert it with AI Native Protocol](https://github.com/roanbrasil/ai-native-protocol/blob/main/SPEC.md).
 - [Find the implementation and tests](docs/STRUCTURE.md).
 
+## License
+
+This repository is open source under the [Apache License 2.0](LICENSE). You may use it commercially. The license does not grant rights to the Ayllu or daath.ai names and logos. Features for organizations, developed separately, may be offered under a commercial license.
+
 [Releases](https://github.com/roanbrasil/ayllu/releases) · [Tags](https://github.com/roanbrasil/ayllu/tags)
 
 [<img src="assets/logo-192.webp" width="34" alt="daath.ai"> Developed by daath.ai](https://daath.ai)
