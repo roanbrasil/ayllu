@@ -3,7 +3,13 @@
 import time
 import uuid
 
-from ayllu_core.coordination.goals import REVIEWERS, invalidate, log, required_text
+from ayllu_core.coordination.goals import (
+    REVIEWERS,
+    assignable,
+    invalidate,
+    log,
+    required_text,
+)
 
 LEASE_SECONDS = 1200
 
@@ -23,8 +29,8 @@ def transition(
     if agent not in (*REVIEWERS, "local") or revision != g["revision"]:
         raise ValueError("Unknown role or stale snapshot. Refresh goal_status.")
     issue = g["items"].get(item)
-    if not item.startswith("idea-") or not issue or issue.get("resolution"):
-        raise ValueError("Select an open roadmap idea")
+    if not issue or not assignable(item, issue) or issue.get("resolution"):
+        raise ValueError("Select an open peer-review item")
     now = time.time()
     job = issue.get("work", {})
     active = job.get("expires", 0) > now
@@ -91,6 +97,13 @@ def transition(
                 raise ValueError("A named reviewer must acknowledge the handoff first")
             if not submitted or agent not in REVIEWERS or agent == job["agent"]:
                 raise ValueError("A different reviewer must inspect the submission")
+            if action == "accept" and issue.get("closure") == "peer":
+                from .candidate import fault
+
+                if fault(g) or agent == issue.get("agent"):
+                    raise ValueError(
+                        "Require matching operations and a reviewer independent of the finding"
+                    )
             reason = required_text(evidence)
             if action == "accept":
                 if (
@@ -116,6 +129,7 @@ def transition(
                     "agent": agent,
                     "text": reason,
                     "reason": "Independent review",
+                    "commit": g.get("commit"),
                 }
                 job["status"] = "accepted"
                 invalidate(g)
@@ -130,6 +144,14 @@ def transition(
                 raise ValueError("Invalid assignment action")
             if action == "submit" and (not g["clean"] or not g["live"]):
                 raise ValueError("Wait for a clean monitored candidate")
+            if (
+                action == "submit"
+                and issue.get("closure") == "peer"
+                and (not reviewers or issue.get("agent") in reviewers)
+            ):
+                raise ValueError(
+                    "Name an independent reviewer other than the finding author"
+                )
             job.update(
                 status="submitted" if action == "submit" else "released",
                 submitted_at=now if action == "submit" else None,
@@ -185,7 +207,7 @@ def next_assignment(g, agent, revision):
     now = time.time()
     candidates = []
     for key, issue in g["items"].items():
-        if not key.startswith("idea-") or issue.get("resolution"):
+        if not assignable(key, issue) or issue.get("resolution"):
             continue
         job = issue.get("work", {})
         if job.get("expires", 0) > now:

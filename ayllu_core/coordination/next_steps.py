@@ -1,6 +1,6 @@
 """Derive operator actions from existing evidence without modifying votes."""
 
-from ayllu_core.coordination.goals import REVIEWERS, view
+from ayllu_core.coordination.goals import REVIEWERS, assignable, view
 
 
 def next_steps(g):
@@ -19,7 +19,10 @@ def next_steps(g):
         warnings.append("Refresh the operations plan for the selected candidate")
     if tested and tested != commit:
         warnings.append("Operations evidence belongs to another commit")
-    if tested and operations.get("round") != g["round"]:
+    same_run = operations.get("run") and operations.get("run") == g.get(
+        "manifest", {}
+    ).get("run")
+    if tested and not same_run and operations.get("round") != g["round"]:
         warnings.append("Operations evidence predates the current review round")
     steps = []
     for key in snapshot["blockers"]:
@@ -27,7 +30,47 @@ def next_steps(g):
         job = item.get("work", {})
         owner = job.get("agent", item.get("owner", "operator"))
         if not item:
-            steps.append([key, owner, "Restore validation"])
+            steps.append(
+                [
+                    key,
+                    owner,
+                    "Reconcile the pinned SHA and rerun checks"
+                    if key.startswith("Operator:")
+                    else "Restore validation",
+                ]
+            )
+        elif item.get("closure") == "maintainer":
+            steps.append(
+                [
+                    key,
+                    "maintainer",
+                    "Complete private review and record sign-off reference",
+                ]
+            )
+        elif job.get("status") == "working":
+            import time
+
+            steps.append(
+                [
+                    key,
+                    owner,
+                    "Submit evidence"
+                    if job["expires"] > time.time()
+                    else "Reclaim expired work",
+                ]
+            )
+        elif assignable(key, item) and job.get("status") in (
+            None,
+            "returned",
+            "released",
+        ):
+            steps.append(
+                [
+                    key,
+                    item.get("owner", "team"),
+                    "Claim and submit evidence for independent review",
+                ]
+            )
         elif job.get("status") == "submitted":
             peers = job.get("reviewers") or [r for r in REVIEWERS if r != owner]
             for peer in peers:
@@ -73,7 +116,25 @@ def next_steps(g):
         if votes
         else "complete"
     )
+    items = list(g["items"].values())
+    closed = sum(bool(i.get("resolution")) for i in items)
+    validation = [x for x in snapshot["blockers"] if x not in g["items"]]
+    stage = (
+        "validation_blocked"
+        if validation
+        else "work_pending"
+        if closed < len(items)
+        else "ready_for_review"
+        if missing
+        else "ready_for_approval"
+        if votes
+        else "production_ready"
+    )
     return {
+        "stage": stage,
+        "closed": closed,
+        "total": len(items),
+        "validation": validation,
         "commit": commit,
         "candidate": candidate,
         "tested": tested,
@@ -92,6 +153,7 @@ def display(plan):
     ]
     lines.extend("! " + warning for warning in plan["warnings"])
     lines.extend(" · ".join(row) for row in plan["steps"])
+    lines.append(f"{plan['stage']} · {plan['closed']}/{plan['total']} items closed")
     lines.append("Next · " + plan["next"])
     for key in ("reviews_due", "votes_due"):
         lines.append(key + " · " + (", ".join(plan[key]) or "none"))

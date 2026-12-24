@@ -57,7 +57,7 @@ def instructions(agent):
         "Answer first. Include only the result, evidence reference and next owner when relevant. No greeting, recap, logs or repeated context. Ask one precise question. Require equally brief replies. "
         f"Keep the full UTF-8 event within {limit_bytes()} bytes. Link large artifacts. "
         "Use channel_send for Kafka peer questions (request=true), naming one or both recipients. Reply directly with reply_to set to the question cursor. Read your pair channels and multicast via channel_read with separate cursors. Use goal_status compact=true for large goals. "
-        "For Kafka missions with an authorized roadmap, call goal_status then roadmap_next "
+        "Read closure_status for the next owner and missing evidence. Leave maintainer sign-offs to the operator. For Kafka missions with an authorized roadmap, call goal_status then roadmap_next "
         "with the full revision. Use roadmap_work to renew before 20 minutes, release blocked "
         "work or submit evidence on the clean candidate. Use separate worktrees for edits. "
         "Submit with reviewers naming one or both peers. Stay available until each acknowledges. On receipt use roadmap_work acknowledge then independently accept or return with evidence. Keep heartbeats active until your work is complete and handed off. Refresh after snapshot changes. "
