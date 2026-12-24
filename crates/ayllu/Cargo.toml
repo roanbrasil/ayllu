@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2021"
 description = "Validate Ayllu agent decisions and map them to AI Native Protocol bindings"
 repository = "https://github.com/roanbrasil/ayllu"
-include = ["src/**", "aap.json", "split.json", "README.md", "logo-192.webp"]
+license = "Apache-2.0"
+include = ["src/**", "LICENSE", "NOTICE", "aap.json", "split.json", "README.md", "logo-192.webp"]
 
 [features]
 default = ["ai-native"]
