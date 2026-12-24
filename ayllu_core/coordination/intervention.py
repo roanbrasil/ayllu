@@ -78,7 +78,7 @@ def actions(g, now, candidate, stalled):
             sha = candidate["commit"][:12]
             result["candidate-" + sha] = (
                 "all",
-                f"Monitored {g['commit'][:12]} differs from proposed {sha}. Label results with the exact SHA. Confirm a common candidate and rerun checks before approval. Do not transfer votes.",
+                f"Monitored {g['commit'][:12]} differs from proposed {sha}. Label results with the exact SHA. Call revision_decision. Compare separately and rerun checks on the monitored commit without requesting a repeat approval. Do not transfer votes.",
             )
         else:
             result["candidate-" + candidate["status"]] = (

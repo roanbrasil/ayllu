@@ -83,6 +83,7 @@ class PulseTests(unittest.TestCase):
             store = Mock(path=Path(tmp) / "state.json", room="demo", thread="lab")
             store.transaction.side_effect = [
                 nullcontext(self.g),
+                nullcontext(self.g),
                 nullcontext(dict(self.g, round="new")),
                 nullcontext(self.g),
             ]

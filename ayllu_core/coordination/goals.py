@@ -247,14 +247,24 @@ def reviewed(g):
 
 
 def view(g):
+    from ayllu_core.coordination.budget import status as budget_status
+
     gaps = blockers(g)
     ready = not gaps and reviewed(g) and all(a in g["votes"] for a in REVIEWERS)
     return {
         **{
             k: v
             for k, v in g.items()
-            if k not in ("previous_runs", "pending", "attempts", "executions")
+            if k
+            not in (
+                "token_budget",
+                "previous_runs",
+                "pending",
+                "attempts",
+                "executions",
+            )
         },
+        "budget": budget_status(g),
         "candidate_issue": next((x for x in gaps if x.startswith("Operator:")), None),
         "blockers": gaps,
         "status": "production_ready" if ready else "blocked" if gaps else "review",

@@ -119,6 +119,11 @@ footer{text-align:center;padding:22px}a{color:var(--accent)}
 </div><div class="stack">
 <section><h2>Team activity</h2><small>Last event in this view</small><div id="stats"></div></section>
 <section><h2>Token usage</h2><div class="track"><span id="in"></span><span id="out"></span></div><div id="split"></div><div id="tokens"></div><p id="estimate"></p><small>Only reported turns are counted.</small></section>
+<section id="library">
+<div class="row"><h2>Skill library</h2><small id="skill-count" aria-live="polite"></small></div>
+<input id="skill-filter" type="search" aria-label="Find a skill" placeholder="Search skills or tools">
+<div id="skill-list"></div>
+</section>
 <section><h2>Local coordinator</h2><small id="model"></small><p id="verdict" class="muted"></p></section>
 </div></div>
 <footer>Developed by <a href="https://daath.ai">daath.ai</a> · Up to 100 recent events</footer></div></main>
@@ -130,6 +135,12 @@ footer{text-align:center;padding:22px}a{color:var(--accent)}
 #route small{display:block;margin-top:3px}
 #route .avatar{height:27px;width:27px;font-size:12px;border-radius:8px}
 #route .arrow{align-self:center;color:var(--sub)}
+#skill-filter{width:100%;margin:8px 0}
+#skill-list{max-height:340px;overflow:auto;overflow-wrap:anywhere}
+#skill-list details{padding:10px 4px;border-bottom:1px solid var(--line)}
+#skill-list summary{cursor:pointer;font-weight:600}
+#skill-list summary small{display:block;font-weight:400;margin-top:3px}
+#skill-list code{color:var(--accent);white-space:normal}
 #tokens{margin:12px 0}
 #tokens div{margin:6px 0}
 .item:target{background:var(--tint)}
@@ -144,6 +155,33 @@ document.querySelectorAll('[data-icon]').forEach(i=>icon(i,i.dataset.icon))
 function add(root,tag,text='',cls=''){
  const node=document.createElement(tag);node.className=cls;node.textContent=text;root.append(node);return node
 }
+async function loadSkills(){
+ const list=el('skill-list'),filter=el('skill-filter')
+ try{
+  const response=await fetch('/skills')
+  if(!response.ok)throw Error()
+  const skills=await response.json()
+  for(const item of skills){
+   const row=add(list,'details'),title=add(row,'summary',item.guide.split('\n')[0].replace(/^# /,''))
+   add(title,'small',item.description)
+   add(row,'p',item.guide.split('\n').slice(1).join(' ').trim())
+   const command='skill_read(name="'+item.name+'")'
+   add(row,'code',command)
+   const copy=add(row,'button','Copy MCP call')
+   copy.onclick=async()=>{try{await navigator.clipboard.writeText(command);copy.textContent='Copied'}catch{copy.textContent='Select the command above'}}
+  }
+  filter.oninput=()=>{
+   let matches=0
+   for(const row of list.children){
+    row.hidden=!filter.value.toLowerCase().trim().split(/\s+/).every(word=>row.textContent.toLowerCase().includes(word))
+    if(!row.hidden) matches++
+   }
+   el('skill-count').textContent=matches?matches+' of '+skills.length:'No matching skills'
+  }
+  filter.oninput()
+ }catch{list.textContent='Skill library unavailable. Try the Ayllu skills CLI.'}
+}
+loadSkills()
 const names=new Map([['local','Qwen'],['codex','Codex'],['gemini','Gemini'],['claude','Claude'],['all','Everyone'],['chair','Coordinator']])
 const nameOf=a=>names.get(a)||a
 const clock=e=>new Date(e.timestamp*1000).toLocaleTimeString([],{hour12:false})

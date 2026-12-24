@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict
 
 from ayllu_core.cli.context import directory, profiles
 from ayllu_core.cli.doctor import held
+from ayllu_core.coordination.budget import status as budget_status
 from ayllu_core.coordination.goals import REVIEWERS, view
 from ayllu_core.coordination.next_steps import next_steps
 from ayllu_core.coordination.pulse import TTL, ingest
@@ -217,6 +218,7 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                 "thread": store.thread,
                 "room": store.room,
                 "assistance": list(g.get("assistance", {}).values()),
+                "budget": budget_status(g),
                 "candidate_issue": view(g)["candidate_issue"],
                 "commit": g.get("commit", ""),
                 "checked": c.get("checked"),

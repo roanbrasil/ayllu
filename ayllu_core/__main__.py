@@ -7,6 +7,7 @@ import sys
 from ayllu_core import __version__
 
 COMMANDS = {
+    "skills": "runtime.skills",
     "check": "cli.check",
     "listen": "cli.listen",
     "loop": "cli.loop",

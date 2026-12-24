@@ -143,6 +143,11 @@ def run_turn(team, store, auto):
             return
         route, phase, data = turn
         agent, model = route["agent"], route["model"]
+        from ayllu_core.coordination.budget import account, reserve
+
+        ticket = reserve(g, agent, model, phase)
+        if ticket is False:
+            return
         epoch = g["round"]
         count = g["attempts"].get(agent, {}).get("count", 0) + 1
         token = uuid.uuid4().hex
@@ -173,14 +178,22 @@ def run_turn(team, store, auto):
     )
     try:
         started = time.monotonic()
-        if agent == "local":
-            reply = infer(team.engine, uuid.uuid4().hex, prompt, model)
-            text = reply["text"]
-            counts = [
-                (model, reply["usage"]["input_tokens"], reply["usage"]["output_tokens"])
-            ]
-        else:
-            text, counts = invoke("agy" if model == AGY_MODEL else agent, model, prompt)
+        with account(store, ticket) as usage:
+            if agent == "local":
+                reply = infer(team.engine, uuid.uuid4().hex, prompt, model)
+                text = reply["text"]
+                counts = [
+                    (
+                        model,
+                        reply["usage"]["input_tokens"],
+                        reply["usage"]["output_tokens"],
+                    )
+                ]
+            else:
+                text, counts = invoke(
+                    "agy" if model == AGY_MODEL else agent, model, prompt
+                )
+            usage.extend((i, o) for _, i, o in counts)
         if not counts or not text.strip():
             raise ValueError("Incomplete result")
         for actual, inputs, outputs in counts:

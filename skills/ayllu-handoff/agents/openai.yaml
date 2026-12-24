@@ -1,0 +1,3 @@
+interface:
+  display_name: "Ayllu Handoff"
+  short_description: "Submit finished work to one or two independent reviewers."

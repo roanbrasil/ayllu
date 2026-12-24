@@ -391,7 +391,11 @@ def coordinate_once(store, team, choose):
     if not pending:
         return
     try:
-        decision, inputs, outputs = choose(g, pending)
+        from ayllu_core.coordination.budget import admission
+
+        with admission(store, "local", MODEL, "triage") as usage:
+            decision, inputs, outputs = choose(g, pending)
+            usage.append((inputs, outputs))
     except (ValueError, KeyError, TypeError, httpx.HTTPError):
         decision = {"first": next(iter(pending)), "focus": "handoff"}
         sender = "chair"

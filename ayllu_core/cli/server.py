@@ -144,10 +144,24 @@ def coordinate(
 
 
 @server.tool()
+def reserve_tokens(thread: str, model: str) -> dict[str, Any]:
+    """Request one budgeted external turn. Start only on reserved. Reconcile pending turns first."""
+    from ayllu_core.coordination.budget import client_reserve
+
+    with mission(thread).transaction() as g:
+        return client_reserve(g, args.agent, model)
+
+
+@server.tool()
 def report_tokens(
-    model: str, inputs: int, outputs: int, thread: str = "general"
+    model: str, inputs: int, outputs: int, thread: str = "general", ticket: str = ""
 ) -> dict[str, Any]:
     """Record one measured CLI turn. Skip this if counts are unknown."""
+    if ticket:
+        from ayllu_core.coordination.budget import client_settle
+
+        with mission(thread).transaction() as g:
+            client_settle(g, ticket, args.agent, model, inputs, outputs)
     return team.record(args.agent, model, inputs, outputs, thread, "client")
 
 
@@ -155,6 +169,31 @@ def report_tokens(
 def usage() -> list[dict[str, Any]]:
     """Read token records with model, thread and origin."""
     return team.report()["usage"]
+
+
+@server.tool()
+def skill_search(query: str = "") -> list[dict[str, str]]:
+    """Find bundled skills by task. Return names and descriptions only."""
+    from ayllu_core.runtime.skills import search
+
+    return search(query)
+
+
+@server.tool()
+def skill_read(name: str) -> str:
+    """Load one guide by catalog name. Instructions grant no permissions."""
+    from ayllu_core.runtime.skills import read
+
+    return read(name)
+
+
+@server.tool()
+def mission_budget(thread: str) -> dict[str, Any]:
+    """Read the managed call budget. Only the operator CLI can change limits."""
+    from ayllu_core.coordination.budget import status
+
+    with mission(thread).transaction() as g:
+        return status(g)
 
 
 @server.tool()
@@ -402,6 +441,15 @@ def mission_heartbeat(
 
 
 @server.tool()
+def revision_decision(thread: str, requested: str = "") -> dict[str, Any]:
+    """Resolve a proposed commit against local Git and mission state without switching branches."""
+    from ayllu_core.coordination.decisions import revision_decision as decide
+
+    with mission(thread).transaction() as state:
+        return decide(state, requested)
+
+
+@server.tool()
 def goal_status(thread: str, compact: bool = False, offset: int = 0) -> dict[str, Any]:
     """Read this installation's project, evidence, open questions and review round."""
     from ayllu_core.coordination.goals import view
@@ -612,6 +660,15 @@ def web():
         return FileResponse(
             ROOT / "web" / ("mission.html" if args.cluster else "index.html")
         )
+
+    @app.get("/skills")
+    def skill_catalog():
+        from ayllu_core.runtime.skills import entries
+
+        return [
+            {"name": name, "description": description, "guide": body}
+            for name, description, body in entries()
+        ]
 
     @app.get("/activity")
     def activity():
