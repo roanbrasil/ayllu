@@ -1,0 +1,15 @@
+[package]
+name = "ayllu"
+version = "0.1.0"
+edition = "2021"
+description = "Validate Ayllu agent decisions and map them to AI Native Protocol bindings"
+repository = "https://github.com/roanbrasil/ayllu"
+include = ["src/**", "aap.json", "split.json", "README.md", "logo-192.webp"]
+
+[features]
+default = ["ai-native"]
+ai-native = ["serde_json/raw_value"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

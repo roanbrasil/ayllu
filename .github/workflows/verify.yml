@@ -23,6 +23,10 @@ jobs:
       - name: Build the mesh and test the protocols
         run: |
           cargo build --locked --manifest-path adapters/p2p/Cargo.toml
+          cmp crates/ayllu/aap.json protocol/ai-native/aap.json
+          cmp crates/ayllu/split.json protocol/aap/split.json
+          cargo test --locked --manifest-path crates/ayllu/Cargo.toml
+          cargo test --locked --no-default-features --manifest-path crates/ayllu/Cargo.toml
           cargo test --locked --manifest-path protocol/aap/Cargo.toml
           cargo test --locked --manifest-path protocol/ai-native/Cargo.toml
       - name: Run the application suite

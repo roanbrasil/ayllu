@@ -5,6 +5,4 @@ edition = "2021"
 publish = false
 
 [dependencies]
-ayllu-aap = { path = "../aap" }
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
+ayllu = { path = "../../crates/ayllu" }
