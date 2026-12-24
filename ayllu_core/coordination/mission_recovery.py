@@ -11,6 +11,7 @@ from ayllu_core.collaboration.workspace import git
 from ayllu_core.coordination import operations
 from ayllu_core.coordination.candidate import isolate, pin
 from ayllu_core.coordination.goals import REVIEWERS, digest, log
+from ayllu_core.runtime.workers import paused
 
 
 def select(source, branch, base):
@@ -101,6 +102,9 @@ def distribute(store, team, head, run_id):
             and all(v == "passed" for v in g["checks"].values())
         )
         counts = dict.fromkeys(REVIEWERS, 0)
+        from .reviewers import Router
+
+        router = Router(g)
         assignments = []
         for key, item in sorted(g["items"].items()):
             if (
@@ -110,13 +114,17 @@ def distribute(store, team, head, run_id):
             ):
                 continue
             owner = item.get("owner")
-            if owner not in REVIEWERS:
-                owner = min(REVIEWERS, key=counts.get)
+            if owner not in REVIEWERS or paused(owner):
+                owner = min(
+                    (r for r in REVIEWERS if not paused(r)),
+                    key=counts.get,
+                    default=None,
+                )
+                if not owner:
+                    continue
                 item["owner"] = owner
             counts[owner] += 1
-            reviewer = next(
-                role for role in REVIEWERS if role not in (owner, item.get("agent"))
-            )
+            reviewer = router.independent(key, owner)
             assignments.append((key, owner, reviewer))
         messages = []
         for key, owner, reviewer in assignments:
@@ -137,7 +145,8 @@ def distribute(store, team, head, run_id):
                     else "Validation failed. Inspect failed checks before review.",
                 )
             )
-        batch = digest([run_id, passed, assignments])
+        messages = [m for m in messages if not paused(m[0])]
+        batch = digest([run_id, passed, assignments, messages])
         if g.get("recovery_batch") != batch:
             g.update(recovery_batch=batch, recovery_sent=[])
             log(

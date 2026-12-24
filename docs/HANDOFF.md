@@ -180,3 +180,26 @@ For a team using Claude and Codex account logins, run the following as the user 
 Add `--account-logins` to the Guardian command in the service launcher to repeat this check at startup. The process removes inherited API keys and provider overrides listed in `ayllu_core/cli/subscriptions.py` before starting workers. It calls only the two local login status commands. An unavailable CLI, timeout, unrecognized output or API key login stops startup without printing provider output. The parent shell remains unchanged.
 
 This checks Claude and Codex login methods at startup. It does not certify Google authentication, provider billing settings, overage charges, future logins or file permissions. A CLI can report a valid login and still lack permission to create its working files. Keep the service PATH explicit. Keep any previous coordinator stopped before starting another for the same mission.
+
+## Balance reviews and pause an exhausted provider
+
+Omit `reviewers` on MCP submission to request one independent reviewer. The router excludes the worker and finding author, prefers reachable peers and balances outstanding work. Ties use optional mission review_profiles (skills by item kind and numeric cost), previous approvals of the same kind and a stable item hash. These are scheduling hints. An automated handoff can move once after 15 minutes without a live reviewer. The progress watchdog can also move a stalled review. A replacement must acknowledge the ticket. Two requested approvals still require both reviewers.
+
+### Use Spark 1 for local coordination
+
+The example assumes a trusted SSH alias spark-1 with a verified host key, noninteractive login, Ollama on remote loopback and qwen3:30b-a3b installed. The host receives mission prompts. Use a machine authorized for the repository. Run from the repository root.
+
+```bash
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes spark-1 ollama list
+install -Dm644 examples/spark/ayllu-spark.service ~/.config/systemd/user/ayllu-spark.service
+install -Dm644 examples/spark/spark.conf ~/.config/systemd/user/ayllu-guardian.service.d/spark.conf
+systemctl --user daemon-reload
+systemctl --user start ayllu-spark
+curl --fail --retry 4 --retry-connrefused http://127.0.0.1:21434/api/tags
+OLLAMA_HOST=http://127.0.0.1:21434 .venv/bin/python examples/spark/probe.py qwen3:30b-a3b
+systemctl --user restart ayllu-guardian
+```
+
+The probe prints synthetic cases with expected and actual verdicts, generated token counts and elapsed seconds. Check the output before restarting. SSH reconnects after failures. The profile sets AYLLU_PAUSED_AGENTS=gemini for the Guardian, including its Antigravity worker. Set the same environment variable on separate MCP servers and restart them for matching routing. Explicit assignments may wait when no independent replacement exists. Local Qwen assists with planning and summaries. It cannot sign for Gemini. Private sign-off and final unanimous approval remain required.
+
+When credits return, remove the AYLLU_PAUSED_AGENTS line from the installed spark.conf and reload and restart the Guardian. To revert the entire profile remove that drop-in, reload, restart the Guardian and stop ayllu-spark.

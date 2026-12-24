@@ -20,7 +20,14 @@ class PolicyBlocked(RuntimeError):
     pass
 
 
+def paused(agent):
+    name = "gemini" if agent == "agy" else agent
+    return name in os.getenv("AYLLU_PAUSED_AGENTS", "").replace(",", " ").split()
+
+
 def commands(agent, model):
+    if paused(agent):
+        raise PolicyBlocked("Agent paused by operator")
     if agent == "agy" and model == AGY_MODEL:
         return [
             "agy",

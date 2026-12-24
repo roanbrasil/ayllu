@@ -528,7 +528,7 @@ def roadmap_work(
     evidence: str = "",
     reviewers: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Submit with one or two reviewers. Each must acknowledge then accept or return.
+    """Omit reviewers for automatic routing or name one or two reviewers. Each must acknowledge then accept or return.
     Claim an eligible item for 20 minutes. Pass the ticket for later actions. Use the full
     goal_status revision. Submit and review with concise, non-sensitive evidence.
     Renewals do not extend the evidence deadline. For longer work, checkpoint with evidence
@@ -545,6 +545,7 @@ def roadmap_work(
             ticket,
             evidence,
             reviewers=reviewers,
+            auto_review=True,
         )
     if action in ("claim", "renew", "checkpoint", "acknowledge"):
         from ayllu_core.coordination.heartbeat import announce_work

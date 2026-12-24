@@ -12,6 +12,9 @@ import httpx
 from ayllu_core.coordination.channels import observe
 from ayllu_core.coordination.goals import REVIEWERS, assignable, log, loop_path, view
 from ayllu_core.runtime.team import MODEL
+from ayllu_core.runtime.workers import paused
+
+from .reviewers import Router, outstanding, unavailable
 
 TTL = 900
 COOLDOWN = 1800
@@ -138,11 +141,12 @@ def bottlenecks(g, now, threshold=1800):
             totals[job["agent"]]["expired"] += 1
         if job["status"] not in ("draft", "submitted"):
             continue
-        reviewer = job.get("validator") or next(
-            a for a in REVIEWERS if a != job["agent"]
-        )
+        reviewers = outstanding(job)
+        if not job.get("reviewers") and not reviewers:
+            reviewers = [Router(g, now).independent(key, job["agent"])]
         pending += 1
-        totals[reviewer]["pending"] += 1
+        for reviewer in reviewers:
+            totals[reviewer]["pending"] += 1
         since = job.get("submitted_at")
         if since is None:
             since = next(
@@ -157,7 +161,8 @@ def bottlenecks(g, now, threshold=1800):
             )
         if now - since >= threshold:
             overdue.append(key)
-            totals[reviewer]["overdue"] += 1
+            for reviewer in reviewers:
+                totals[reviewer]["overdue"] += 1
     return {
         "threshold_s": threshold,
         "expired": expired,
@@ -176,11 +181,12 @@ def reassign_overdue(g, metrics, now):
         choices = [
             a
             for a in REVIEWERS
-            if a not in (job["agent"], job["validator"]) and a not in g["errors"]
+            if a not in (job["agent"], job["validator"], g["items"][key].get("agent"))
+            and not unavailable(g, a, now)
         ]
         if not choices:
             continue
-        reviewer = min(choices, key=lambda a: metrics["by_role"][a]["pending"])
+        reviewer = Router(g, now).choose(key, choices)
         job.update(
             previous_validator=job["validator"], validator=reviewer, reassigned_at=now
         )
@@ -208,9 +214,7 @@ def requests(g, state, now):
                             key,
                         )
                 continue
-            reviewer = work.get("validator") or next(
-                (a for a in REVIEWERS if a != owner), None
-            )
+            reviewer = work.get("validator") or Router(g, now).independent(key, owner)
             if reviewer in REVIEWERS:
                 pending[reviewer] = ("review", key)
         elif (
@@ -286,7 +290,7 @@ def monitored_requests(g, state, now):
                 pending.pop(agent)
             continue
         pending[agent] = (stage, agent)
-    return pending
+    return {role: req for role, req in pending.items() if not paused(role)}
 
 
 def prioritize(g, pending):
@@ -361,6 +365,42 @@ def coordinate(store, team, choose=prioritize):
             with store.transaction() as current:
                 current.pop("coordination_error", None)
                 current["coordination"] = {**state, "checked": time.time(), "ttl": TTL}
+                rebalance(current, time.time())
+
+
+def rebalance(g, now):
+    """Move an unattended automatic handoff once, only to a live independent peer."""
+    for key, item in g.get("items", {}).items():
+        job = item.get("work", {})
+        if (
+            not job.get("auto_review")
+            or job.get("status") != "submitted"
+            or item.get("resolution")
+            or item.get("closure") == "maintainer"
+            or job.get("approvals")
+            or job.get("previous_reviewer")
+            or len(job["reviewers"]) != 1
+        ):
+            continue
+        old = job["reviewers"][0]
+        since = job.get("acknowledged", {}).get(old, job["submitted_at"])
+        if now - since < TTL or not unavailable(g, old, now):
+            continue
+        options = [
+            r
+            for r in REVIEWERS
+            if r not in (old, item.get("agent"), job["agent"])
+            and r in g["coordination"]["peers"]
+            and not unavailable(g, r, now)
+        ]
+        if not options:
+            continue
+        new = Router(g, now).choose(key, options)
+        job.update(
+            previous_reviewer=old, reviewers=[new], acknowledged={}, reassigned_at=now
+        )
+        log(g, "chair", "review_reassigned", key, new)
+        g["pending"][-1].update(item=key, target=new)
 
 
 def coordinate_once(store, team, choose):
