@@ -204,6 +204,10 @@ def main(argv=None, *, root=STATE):
     budget.add_argument("--reserve", type=int)
     budget.add_argument("--settle", metavar="TICKET")
     budget.add_argument("--tokens", type=int)
+    isolated = sub.add_parser("isolate", help="Select a detached validation checkout")
+    isolated.add_argument("--thread", required=True)
+    isolated.add_argument("--room", default="kafka-demo")
+    isolated.add_argument("--commit", required=True)
     pin = sub.add_parser(
         "pin", help="Start a new candidate run and invalidate approvals"
     )
@@ -248,6 +252,13 @@ def main(argv=None, *, root=STATE):
                 data["reservations"] = g.get("token_budget", {}).get("pending", {})
             print(json.dumps(data, indent=2))
             return 0
+        if args.action == "isolate":
+            from ayllu_core.coordination.candidate import isolate
+
+            with store.transaction() as g:
+                checkout = isolate(store, g, args.commit)
+            print(checkout)
+            return 0
         if args.action == "pin":
             from ayllu_core.coordination.candidate import pin as start_run
             from ayllu_core.coordination.operations import load_plan
@@ -280,7 +291,7 @@ def main(argv=None, *, root=STATE):
             with store.transaction() as g:
                 project = g["project"]
                 goal_id = g["id"]
-            rows = fetch_issues(project, args.label)
+            rows = fetch_issues(g.get("development_project", project), args.label)
             with store.transaction() as g:
                 if goal_id != g["id"] or project != g["project"]:
                     raise ValueError("Mission changed during import")

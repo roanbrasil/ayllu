@@ -599,6 +599,10 @@ def web():
         store = mission(args.thread)
         if store.path.exists():
             with store.transaction() as current:
+                if current.get("isolated_commit") and current[
+                    "development_project"
+                ] == str(project):
+                    project = Path(current["project"])
                 if current["project"] != str(project):
                     raise ValueError("Use a new thread for this project")
         from ayllu_core.cli.doctor import held

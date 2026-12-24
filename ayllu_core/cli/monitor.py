@@ -220,6 +220,7 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                 "assistance": list(g.get("assistance", {}).values()),
                 "budget": budget_status(g),
                 "candidate_issue": view(g)["candidate_issue"],
+                "development_commit": g.get("development_commit"),
                 "commit": g.get("commit", ""),
                 "checked": c.get("checked"),
                 "triage": {

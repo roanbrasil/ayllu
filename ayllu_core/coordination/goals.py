@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import time
 import uuid
 from contextlib import contextmanager
@@ -342,6 +343,13 @@ class Goals:
             else:
                 raise ValueError("Register a goal first")
             repo = Path(g["project"])
+            if g.get("development_project"):
+                try:
+                    g["development_commit"] = git(
+                        g["development_project"], "rev-parse", "HEAD"
+                    )
+                except (OSError, subprocess.SubprocessError):
+                    g["development_commit"] = None
             source = loop_path(repo, self.room, self.thread)
             loop = json.loads(source.read_text()) if source.exists() else {}
             sync(g, fingerprint(repo), not git(repo, "status", "--porcelain"), loop)
