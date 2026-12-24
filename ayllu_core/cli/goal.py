@@ -319,6 +319,11 @@ def main(argv=None, *, root=STATE):
                     "round": g["round"],
                     "reviewers": jury(g),
                     "policy": g.get("jury_policy"),
+                    "last_local_turn": {
+                        k: v
+                        for k, v in g.get("local_juror", {}).items()
+                        if k != "ticket"
+                    },
                     "model": g.get("juror_model"),
                     "changes": [
                         {

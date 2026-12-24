@@ -1,0 +1,15 @@
+[Unit]
+Description=Ayllu independent local juror for %i
+Wants=ayllu-spark.service
+After=ayllu-spark.service
+
+[Service]
+WorkingDirectory=%h/ayllu
+Environment=OLLAMA_HOST=http://127.0.0.1:21434
+ExecStart=%h/ayllu/ayllu local-juror --thread %i --model qwen3:30b-a3b --participate
+Restart=on-failure
+RestartSec=30
+UMask=0077
+
+[Install]
+WantedBy=default.target

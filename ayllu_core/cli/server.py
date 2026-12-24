@@ -570,6 +570,32 @@ def roadmap_work(
 
 
 @server.tool()
+def juror_turn(
+    thread: str,
+    action: Literal["inspect", "begin", "finish"] = "inspect",
+    ticket: str = "",
+    inputs: int = -1,
+    outputs: int = -1,
+    answer: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Inspect a local seat, reserve a bounded independent review or submit its measured result."""
+    from ayllu_core.coordination import local_juror
+
+    if args.agent != "local" or not args.juror_model:
+        raise ValueError("Expected a configured local juror")
+    with mission(thread).transaction() as state:
+        if action == "inspect":
+            return local_juror.inspect(state, args.juror_model)
+        if action == "begin":
+            return local_juror.begin(state, args.juror_model)
+        result = local_juror.finish(
+            state, args.juror_model, ticket, inputs, outputs, answer or {}
+        )
+    team.record("local", args.juror_model, inputs, outputs, thread, "juror")
+    return result
+
+
+@server.tool()
 def jury_standby(thread: str, epoch: str, ready: bool = True) -> dict[str, Any]:
     """Renew local juror readiness for ten minutes or withdraw it. Never casts a vote."""
     from ayllu_core.coordination.jury_policy import standby
