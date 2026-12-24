@@ -77,6 +77,7 @@ def transition(
     *,
     delegate=None,
     reviewers=None,
+    auto_review=False,
 ):
     if agent not in (*REVIEWERS, "local") or revision != g["revision"]:
         raise ValueError("Unknown role or stale snapshot. Refresh goal_status.")
@@ -85,6 +86,11 @@ def transition(
         raise ValueError("Select an open peer-review item")
     now = time.time()
     job = issue.get("work", {})
+    automatic = auto_review and action == "submit" and reviewers is None
+    if automatic:
+        from .reviewers import Router
+
+        reviewers = [Router(g, now).independent(item, agent)]
     active = job.get("expires", 0) > now
     submitted = job.get("status") in ("submitted", "draft", "reviewed")
     if reviewers is not None and (
@@ -229,6 +235,8 @@ def transition(
                 signature=g["signature"],
             )
             if reviewers:
+                if automatic:
+                    job["auto_review"] = True
                 job.update(reviewers=list(reviewers), acknowledged={}, approvals={})
         else:
             raise ValueError("Only the current lease holder may perform this action")

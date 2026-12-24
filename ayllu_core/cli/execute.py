@@ -130,6 +130,10 @@ def run_job(
         if issue["owner"] not in ("team", "all") and route["agent"] == "local":
             # The named owner retains responsibility for reviewing local proposals.
             route["validator"] = owner
+        else:
+            from ayllu_core.coordination.reviewers import Router
+
+            route["validator"] = Router(g).independent(key, route["agent"])
         agent = route["agent"]
         ticket = transition(g, agent, "claim", key, revision, delegate=owner)["ticket"]
         slug = "draft-" + ticket[:16]

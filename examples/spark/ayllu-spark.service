@@ -1,0 +1,8 @@
+[Unit]
+Description=Ayllu Ollama tunnel to Spark 1
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/ssh -NT -o BatchMode=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -L 127.0.0.1:21434:127.0.0.1:11434 spark-1
+Restart=always
+RestartSec=15

@@ -60,7 +60,7 @@ def instructions(agent):
         "Read closure_status for the next owner and missing evidence. Leave maintainer sign-offs to the operator. For Kafka missions with an authorized roadmap, call goal_status then roadmap_next "
         "with the full revision. Use roadmap_work to renew before 20 minutes, checkpoint longer work with a new commit or file in .state/checkpoints/<ticket>/, release blocked "
         "work or submit evidence on the clean candidate. Use separate worktrees for edits. "
-        "Submit with reviewers naming one or both peers. Stay available until each acknowledges. On receipt use roadmap_work acknowledge then independently accept or return with evidence. Keep heartbeats active until your work is complete and handed off. Refresh after snapshot changes. "
+        "Omit reviewers on submit for automatic balancing unless specific peers are required. Stay available until each acknowledges. On receipt use roadmap_work acknowledge then independently accept or return with evidence. Keep heartbeats active until your work is complete and handed off. Refresh after snapshot changes. "
         "Use mission_heartbeat on Kafka with your actual mode and optional ETA in minutes. "
         "Acknowledge only your own pending cursor after reading it. Renew active work every 10 minutes. "
         "For older clients, use the following fallback. "
