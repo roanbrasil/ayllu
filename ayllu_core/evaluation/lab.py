@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from . import messages, panels, patches, record
+from . import messages, panels, patches, policies, record
 
 
 def load(path):
@@ -24,6 +24,10 @@ def main():
     p.add_argument("--thread", required=True)
     for cmd in ("verify", "panels"):
         sub.add_parser(cmd).add_argument("file", type=Path)
+    p = sub.add_parser("compare", help="Simulate software review rules offline")
+    p.add_argument("file", type=Path)
+    p.add_argument("--judge", choices=record.ROLES, required=True)
+    p.add_argument("--supplement", type=Path)
     sub.add_parser("demo")
     for cmd in ("freeze", "seal", "score"):
         p = sub.add_parser(cmd)
@@ -43,6 +47,12 @@ def main():
             store = Goals(args.room, args.thread)
             # Atomically replaced snapshot. Never refresh or mutate a live mission.
             result = record.export(load(store.path))
+        elif args.action == "compare":
+            result = policies.compare(
+                load(args.file),
+                args.judge,
+                load(args.supplement) if args.supplement else None,
+            )
         elif args.action == "verify":
             result = record.verify(load(args.file))
         elif args.action == "panels":
