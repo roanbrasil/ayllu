@@ -36,7 +36,7 @@ aside button{width:100%;margin-top:12px}#feedback{display:block;color:var(--gree
 
 <main>
 <div class="row title"><div><h1>Agent network</h1><div class="muted mono" id="mission"></div></div><div class="tools"><button id="refresh">Refresh</button><button id="start" class="primary" disabled>Start monitor</button></div></div>
-<div id="error" role="alert"></div><div id="closure" role="status" class="muted"></div><div id="budget" role="status" class="muted mono"></div>
+<div id="error" role="alert"></div><div id="closure" role="status" class="muted"></div><details><summary>Assignment progress and escalation</summary><div id="workProgress"></div></details><div id="budget" role="status" class="muted mono"></div>
 <div class="stats"><div><small>Fresh heartbeats</small><b id="fresh">—</b></div><div><small>Open blockers</small><b id="blocks">—</b></div><div><small>Approvals</small><b id="votes">—</b></div><div><small>Guardian</small><b id="guard">—</b></div></div>
 <div class="layout"><section class="panel"><div class="row head"><h2>Message flow</h2><div class="tools"><button id="replay" disabled>Replay last 6</button><button id="motion">Pause motion</button></div></div>
 <div id="scene">
@@ -135,6 +135,13 @@ function draw(d){
  const p=d.plan
  if(p?.stage){
  const labels={validation_blocked:'Validation blocked',work_pending:'Evidence pending',ready_for_review:'Ready for review',ready_for_approval:'Ready for approval',production_ready:'Production ready'}
+ const list=$('workProgress')
+ list.replaceChildren()
+ for(const [id,r] of Object.entries(p.progress||{})){
+ const line=document.createElement('p')
+ line.textContent=[id,r.owner,'No new evidence for '+Math.floor(r.idle/60)+' min',r.eta>0?'Reassign in '+Math.ceil(r.eta/60)+' min':'Handoff due',r.estimate!=null?"Call ETA ≤ "+r.estimate+"s":"",r.group,r.model,r.action].filter(Boolean).join(' · ')
+ list.append(line)
+ }
  const first=p.steps[0]
  const next=first?first[1]+' · '+first[2]:p.reviews_due.length?'Reviews due from '+p.reviews_due.join(', '):p.votes_due.length?'Approvals due from '+p.votes_due.join(', '):'All gates passed'
  $('closure').textContent=labels[p.stage]+' · '+p.closed+'/'+p.total+' items closed · '+next
