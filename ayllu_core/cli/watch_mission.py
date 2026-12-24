@@ -225,6 +225,10 @@ def main():
         future = None
     with store.path.with_suffix(".watch").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        from ayllu_core.cli.doctor import held
+
+        if held(store.path.with_suffix(".recovery")):
+            parser.error("Recovery supervisor owns this mission")
         team = None
         while True:
             try:

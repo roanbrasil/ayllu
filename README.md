@@ -45,6 +45,7 @@ Start with the [three-terminal Kafka sample](docs/KAFKA_TEAM.md). Run `./ayllu s
 - [Start an autonomous discussion](docs/AUTONOMOUS.md) with a single MCP request.
 - [Run a debate or edit separate Git branches](docs/COLLABORATION.md).
 - [Review plans in Mission Control](docs/CLUSTER.md) or [connect another language](docs/ADAPTERS.md).
+- [Run a separate recovery queue](docs/RECOVERY.md) with local Qwen and independent reviews.
 - [Replay a mission decision and run the evaluation lab](docs/EVALUATION_LAB.md).
 - [Use the Rust umbrella crate](crates/ayllu/README.md) for AAP validation and AI Native Protocol bindings.
 - [Inspect a voting decision](protocol/aap/SPEC.md) and [convert it with AI Native Protocol](https://github.com/roanbrasil/ai-native-protocol/blob/main/SPEC.md).

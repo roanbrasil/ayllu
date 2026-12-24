@@ -239,6 +239,21 @@ async def watch(args, store, jobs):
             delay = min(delay * 2, 120)
 
 
+async def supervised(args, store, jobs):
+    """Close the MCP transport before terminating a managed client."""
+    import signal
+
+    task = asyncio.create_task(watch(args, store, jobs))
+    loop = asyncio.get_running_loop()
+    loop.add_signal_handler(signal.SIGTERM, task.cancel)
+    try:
+        await task
+    except asyncio.CancelledError:
+        return
+    finally:
+        loop.remove_signal_handler(signal.SIGTERM)
+
+
 def main():
     import fcntl
 
@@ -249,6 +264,7 @@ def main():
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--interval", type=int, default=15)
     parser.add_argument("--once", action="store_true")
+    parser.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     args.repo = Path(git(args.repo, "rev-parse", "--show-toplevel")).resolve()
     if args.plan.resolve().is_relative_to(args.repo) or args.interval < 5:
@@ -281,7 +297,8 @@ def main():
     with (folder / "lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         print("State", folder, flush=True)
-        asyncio.run(watch(args, folder / "state.json", jobs))
+        runner = supervised if args.supervised else watch
+        asyncio.run(runner(args, folder / "state.json", jobs))
 
 
 if __name__ == "__main__":
