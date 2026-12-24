@@ -53,7 +53,14 @@ def main():
         type=Path,
         help="Delegate named validation checks to a local executor",
     )
+    parser.add_argument(
+        "--progress-plan",
+        type=Path,
+        help="Enable scoped planning and independent review for a pinned candidate",
+    )
     args = parser.parse_args()
+    if args.progress_plan and not args.follow_branch:
+        parser.error("--progress-plan requires --follow-branch")
     if args.assignment_plan and not args.follow_branch:
         parser.error("--assignment-plan requires --follow-branch")
     if args.reconnect_client and (

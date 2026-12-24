@@ -4,6 +4,10 @@ from ayllu_core.coordination.goals import REVIEWERS, assignable, view
 
 
 def next_steps(g):
+    import time
+
+    from .progress import timeline
+
     snapshot = view(g)
     commit = g.get("commit", "")
     intervention = g.get("intervention", {})
@@ -48,8 +52,6 @@ def next_steps(g):
                 ]
             )
         elif job.get("status") == "working":
-            import time
-
             steps.append(
                 [
                     key,
@@ -131,6 +133,7 @@ def next_steps(g):
         else "production_ready"
     )
     return {
+        "progress": timeline(g, time.time()),
         "stage": stage,
         "closed": closed,
         "total": len(items),
@@ -154,6 +157,10 @@ def display(plan):
     lines.extend("! " + warning for warning in plan["warnings"])
     lines.extend(" · ".join(row) for row in plan["steps"])
     lines.append(f"{plan['stage']} · {plan['closed']}/{plan['total']} items closed")
+    for k, row in plan.get("progress", {}).items():
+        lines.append(
+            f"{k} · {row['owner']} · idle {row['idle']}s · handoff in {row['eta']}s · {row['group']} · {row['model']} · {row['action']}"
+        )
     lines.append("Next · " + plan["next"])
     for key in ("reviews_due", "votes_due"):
         lines.append(key + " · " + (", ".join(plan[key]) or "none"))

@@ -142,3 +142,27 @@ With branch recovery enabled, add `--assignment-plan /private/assignments.json` 
 After validation passes, a single local worker can claim an untouched peer item and repeat the named approved check in a temporary clone. It records the log digest and requests independent review. The local identity identifies automation. A passing check alone cannot close an item. Failed checks release the lease. Inspect the run before manually reclaiming failed work. A changed SHA or operations digest requires a refreshed assignment file and Guardian restart.
 
 The clone isolates Git changes only. Checks run with the operator's OS permissions. Use trusted code and plans in a restricted environment. The reconnect client remains read-only. The assignment file cannot supply arbitrary commands or grant approval rights.
+
+## Evidence deadlines and automatic peer review
+
+Start Guardian in branch mode with `--progress-plan /private/progress.json`. This delegates named evidence reviews to the configured model CLIs and sends open peer task descriptions to local Qwen for planning. Use only descriptions appropriate for the configured providers. Maintainer items are excluded. Use a private, operator-owned file outside both checkouts. Restart Guardian with a refreshed file on a new commit or operations plan.
+
+```json
+{
+  "base": "<full commit>",
+  "plan": "<operations digest>",
+  "items": {
+    "C2": {
+      "task": "<digest of the exact criterion text>",
+      "checks": ["task-lifecycle"],
+      "tests": ["an_agent_can_refuse_a_task"]
+    }
+  }
+}
+```
+
+Use the Python helper `ayllu_core.coordination.goals.digest` on the criterion string. List every required test for the actual criterion. The example shows the format for a refusal-only requirement. Only use automatic item acceptance where the named tests establish the whole criterion. Logs must contain passing Rust test names. Reviewers receive test names and task text, so detailed behavioral or performance review may require further evidence. Never use model suggestions as executable commands.
+
+Qwen groups related work by check. The local executor reuses successful results from the current validation run. Unmapped items receive a request for an evidence plan and remain open. Existing draft reviews and multiple-reviewer requirements stay intact. Heartbeats and renewals do not reset the 20-minute progress window. A reminder is due after 15 minutes. At expiry the next coordinator pass can hand off work or replace a single stalled reviewer. Monitor shows time to reassignment and an active model call's timeout estimate, not a predicted release date.
+
+The first model call uses the standard tier. A failed call or inconclusive review can escalate after five minutes to the advanced tier under the existing token budget. Each item permits six automatic calls per candidate run. Production votes and maintainer sign-off always remain separate.

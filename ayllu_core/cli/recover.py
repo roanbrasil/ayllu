@@ -57,6 +57,11 @@ def run(args, store, parser):
                 "Checks plan is writable by group or others. Review it and remove those write permissions"
             )
 
+    contracts = None
+    if getattr(args, "progress_plan", None):
+        from ayllu_core.coordination.progress import cycle, load_contracts
+
+        contracts = load_contracts(args.progress_plan, source, Path(g["project"]))
     scope = None
     if getattr(args, "assignment_plan", None):
         from ayllu_core.coordination.scoped import execute_one, load_scope
@@ -74,6 +79,7 @@ def run(args, store, parser):
         active = None
         executor = ThreadPoolExecutor(max_workers=1)
         future = None
+        progress_turn = True
         try:
             while True:
                 if any(
@@ -121,9 +127,29 @@ def run(args, store, parser):
                 try:
                     result = validate(store, team, checkout, path, operations)
                     if future and future.done():
-                        print("Scoped validation", future.result(), flush=True)
+                        try:
+                            print("Scoped validation", future.result(), flush=True)
+                        except (
+                            OSError,
+                            RuntimeError,
+                            ValueError,
+                            KeyError,
+                            httpx.HTTPError,
+                        ) as exc:
+                            print("Executor error", type(exc).__name__, flush=True)
                         future = None
-                    if scope and result == "review_requested" and future is None:
+                    if (
+                        contracts
+                        and result == "review_requested"
+                        and future is None
+                        and (progress_turn or not scope)
+                    ):
+                        future = executor.submit(
+                            cycle, store, team, operations, contracts
+                        )
+                        progress_turn = False
+                    elif scope and result == "review_requested" and future is None:
+                        progress_turn = True
                         future = executor.submit(execute_one, store, scope, operations)
                     if not args.once:
                         coordinate(store, team)
