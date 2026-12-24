@@ -166,6 +166,7 @@ def run(store, team, repo, plan, select=choose):
             ):
                 return "candidate_changed"
             folder = folder / run_id
+        pinned = manifest.copy()
         epoch = g["round"]
         try:
             folder.mkdir(parents=True, mode=0o700)
@@ -183,12 +184,24 @@ def run(store, team, repo, plan, select=choose):
         "started": time.time(),
     }
 
+    def same_inputs(goal):
+        # Recommendations rotate the ballot while pinned checks are still running.
+        if not run_id:
+            return goal["round"] == epoch and not goal.get("manifest")
+        return (
+            goal.get("manifest") == pinned
+            and goal.get("commit") == base
+            and goal.get("clean")
+            and goal.get("check_plan") == pinned["checks"]
+            and not goal.get("candidate_fault")
+        )
+
     def save():
         tmp = folder / "report.tmp"
         tmp.write_text(json.dumps(report, indent=2))
         tmp.replace(folder / "report.json")
         with store.transaction() as g:
-            if g["round"] == epoch:
+            if same_inputs(g):
                 g["operations"] = report.copy()
 
     def pick(names, default):
@@ -230,7 +243,7 @@ def run(store, team, repo, plan, select=choose):
             pending = list(plan["jobs"])
             while pending:
                 with store.transaction() as g:
-                    if g["round"] != epoch or not g["live"] or not current():
+                    if not same_inputs(g) or not g["live"] or not current():
                         report["status"] = "stale"
                         return "stale"
                 name = pick(pending, pending[0])
@@ -302,7 +315,7 @@ def run(store, team, repo, plan, select=choose):
                 else "review"
             )
             with store.transaction() as g:
-                valid = g["round"] == epoch and g["live"]
+                valid = same_inputs(g) and g["live"]
             if not valid or not current():
                 report["status"] = "stale"
     except (
@@ -318,7 +331,7 @@ def run(store, team, repo, plan, select=choose):
         report["finished"] = time.time()
         save()
     with store.transaction() as g:
-        if g["round"] != epoch or not g["live"] or report["status"] == "stale":
+        if not same_inputs(g) or not g["live"] or report["status"] == "stale":
             return "stale"
         if g.get("commit") and (
             not run_id or base != g["commit"] or g.get("candidate_fault")
