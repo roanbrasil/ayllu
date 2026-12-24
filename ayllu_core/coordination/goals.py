@@ -248,10 +248,67 @@ def blockers(g):
     return missing
 
 
+def jury(g):
+    seats = tuple(g.get("jury", REVIEWERS))
+    if (
+        len(seats) != 3
+        or len(set(seats)) != 3
+        or not set(seats) <= {*REVIEWERS, "local"}
+        or ("local" in seats) != bool(g.get("juror_model"))
+    ):
+        raise ValueError("Invalid mission jury")
+    return seats
+
+
+def rotate(g, epoch, outgoing, incoming, reason, model=None):
+    """Operator decision, compare-and-swap under the mission lock."""
+    before = jury(g)
+    if epoch != g["round"]:
+        raise ValueError("Stale jury round")
+    if (
+        outgoing not in before
+        or incoming in before
+        or incoming not in (*REVIEWERS, "local")
+    ):
+        raise ValueError("Replace one sitting juror with a distinct eligible member")
+    if incoming == "local":
+        if not model or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_:./-]{0,159}", model):
+            raise ValueError("Name the local model")
+    elif model is not None:
+        raise ValueError("Only a local juror needs a model")
+    reason = required_text(reason)
+    after = [incoming if r == outgoing else r for r in before]
+    new_round = uuid.uuid4().hex
+    event = {
+        "before": list(before),
+        "after": after,
+        "outgoing": outgoing,
+        "incoming": incoming,
+        "old_model": g.get("juror_model"),
+        "model": model,
+        "old_round": epoch,
+        "round": new_round,
+        "commit": g.get("commit"),
+        "revision": g["revision"],
+        "run": (g.get("manifest") or {}).get("run"),
+        "votes": g["votes"],
+        "recommendations": g["recommendations"],
+        "reason": reason,
+        "time": time.time(),
+    }
+    g.setdefault("jury_changes", []).append(event)
+    g.update(
+        jury=after, juror_model=model, round=new_round, votes={}, recommendations={}
+    )
+    log(g, "operator", "jury_changed", f"{outgoing} -> {incoming}", reason)
+    g["pending"][-1].update(targets=after, round=new_round)
+    return after
+
+
 def reviewed(g):
     return all(
         role in g["recommendations"] and not g["recommendations"][role].get("generated")
-        for role in REVIEWERS
+        for role in jury(g)
     )
 
 
@@ -259,7 +316,7 @@ def view(g):
     from ayllu_core.coordination.budget import status as budget_status
 
     gaps = blockers(g)
-    ready = not gaps and reviewed(g) and all(a in g["votes"] for a in REVIEWERS)
+    ready = not gaps and reviewed(g) and all(a in g["votes"] for a in jury(g))
     return {
         **{
             k: v
@@ -268,20 +325,24 @@ def view(g):
             not in (
                 "token_budget",
                 "previous_runs",
+                "jury_changes",
                 "pending",
                 "attempts",
                 "executions",
             )
         },
+        "jury_change_count": len(g.get("jury_changes", [])),
         "budget": budget_status(g),
         "candidate_issue": next((x for x in gaps if x.startswith("Operator:")), None),
         "blockers": gaps,
         "status": "production_ready" if ready else "blocked" if gaps else "review",
-        "reviewers": list(REVIEWERS),
+        "reviewers": list(jury(g)),
     }
 
 
-def update(g, agent, epoch, action, text, reason, item="", target="team"):
+def update(
+    g, agent, epoch, action, text, reason, item="", target="team", *, juror_model=None
+):
     if agent not in (*REVIEWERS, "local") or target not in (
         *REVIEWERS,
         "local",
@@ -292,6 +353,10 @@ def update(g, agent, epoch, action, text, reason, item="", target="team"):
         raise ValueError("Stale review. Read goal_status again.")
     text, reason = required_text(text), required_text(reason)
     record = {"text": text, "reason": reason, "agent": agent}
+    if action in ("recommend", "approve") and agent == "local":
+        if "local" not in jury(g) or juror_model != g["juror_model"]:
+            raise ValueError("Local reviewer does not match the registered model")
+        record["model"] = juror_model
     if g.get("manifest"):
         record.update(run=g["manifest"]["run"], commit=g["commit"])
     if action in ("question", "finding", "reject"):
@@ -313,11 +378,11 @@ def update(g, agent, epoch, action, text, reason, item="", target="team"):
             raise ValueError("A different reviewer must answer an open item")
         issue["resolution"] = record
         invalidate(g)
-    elif action == "recommend" and agent in REVIEWERS:
+    elif action == "recommend" and agent in jury(g):
         g["votes"] = {}
         g["round"] = uuid.uuid4().hex
         g["recommendations"][agent] = record
-    elif action == "approve" and agent in REVIEWERS:
+    elif action == "approve" and agent in jury(g):
         if blockers(g) or not reviewed(g):
             raise ValueError(
                 "Resolve all blockers and collect three independent reviews first"

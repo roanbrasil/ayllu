@@ -63,6 +63,7 @@ def format_status(goal):
         f"Project: {goal['project']}",
         f"Commit:  {goal.get('commit', '')[:12]}  clean={goal['clean']}  live={goal['live']}",
         f"Round:   {goal['round']}",
+        f"Jury:    {', '.join(goal.get('reviewers', REVIEWERS))} {goal.get('juror_model') or ''}",
         f"Prompt:  {goal['prompt']}",
     ]
     checks = goal.get("checks", {})
@@ -239,6 +240,15 @@ def main(argv=None, *, root=STATE):
     sign.add_argument("--room", default="kafka-demo")
     for name in ("thread", "item", "commit", "round", "reference"):
         sign.add_argument("--" + name, required=True)
+    panel = sub.add_parser(
+        "jury", help="Inspect the jury or replace one unavailable member"
+    )
+    panel.add_argument("--thread", required=True)
+    panel.add_argument("--room", default="kafka-demo")
+    panel.add_argument("--replace", choices=(*REVIEWERS, "local"))
+    panel.add_argument("--with", dest="incoming", choices=(*REVIEWERS, "local"))
+    for field in ("round", "reason", "model"):
+        panel.add_argument("--" + field)
     args = parser.parse_args(argv)
 
     try:
@@ -248,6 +258,47 @@ def main(argv=None, *, root=STATE):
             return 0
 
         store = Goals(args.room, args.thread, root=root)
+        if args.action == "jury":
+            from ayllu_core.coordination.goals import jury, rotate
+
+            with store.transaction() as g:
+                if any(
+                    x is not None
+                    for x in (
+                        args.replace,
+                        args.incoming,
+                        args.reason,
+                        args.round,
+                        args.model,
+                    )
+                ):
+                    if not all((args.replace, args.incoming, args.reason, args.round)):
+                        parser.error(
+                            "Supply --replace, --with, --reason and --round together"
+                        )
+                    rotate(
+                        g,
+                        args.round,
+                        args.replace,
+                        args.incoming,
+                        args.reason,
+                        args.model,
+                    )
+                data = {
+                    "round": g["round"],
+                    "reviewers": jury(g),
+                    "model": g.get("juror_model"),
+                    "changes": [
+                        {
+                            k: v
+                            for k, v in e.items()
+                            if k not in ("votes", "recommendations")
+                        }
+                        for e in g.get("jury_changes", [])
+                    ],
+                }
+            print(json.dumps(data, indent=2))
+            return 0
         if args.action in ("closure", "signoff"):
             from ayllu_core.coordination.closure import configure as enable
             from ayllu_core.coordination.closure import signoff

@@ -203,3 +203,25 @@ systemctl --user restart ayllu-guardian
 The probe prints synthetic cases with expected and actual verdicts, generated token counts and elapsed seconds. Check the output before restarting. SSH reconnects after failures. The profile sets AYLLU_PAUSED_AGENTS=gemini for the Guardian, including its Antigravity worker. Set the same environment variable on separate MCP servers and restart them for matching routing. Explicit assignments may wait when no independent replacement exists. Local Qwen assists with planning and summaries. It cannot sign for Gemini. Private sign-off and final unanimous approval remain required.
 
 When credits return, remove the AYLLU_PAUSED_AGENTS line from the installed spark.conf and reload and restart the Guardian. To revert the entire profile remove that drop-in, reload, restart the Guardian and stop ayllu-spark.
+
+## Replace an unavailable final juror
+
+A provider pause affects scheduling. Changing voting authority requires an explicit operator decision. Upgrade and restart every mission writer first, including MCP servers and the Guardian. Older processes assume the default panel. Inspect the current round and confirm that an independent local client is available before replacing a member.
+
+```bash
+./ayllu goal jury --thread chaski-lab
+./ayllu goal jury --thread chaski-lab --round ROUND_FROM_OUTPUT \
+  --replace gemini --with local --model qwen3:30b-a3b \
+  --reason "Weekly provider quota exhausted"
+./ayllu goal next --thread chaski-lab
+```
+
+Configure the dedicated local review client to launch this MCP server.
+
+```bash
+./ayllu mcp local --broker kafka --room kafka-demo --juror-model qwen3:30b-a3b
+```
+
+The model label is operator-configured and must match the seat. It provides no remote attestation. The command starts a tool server only. A separate client running that model must inspect the evidence and submit its own recommendation and vote through goal_review. Automated summaries have no voting authority. Keep the review session independent of execution.
+
+Rotation archives prior recommendations and votes in local mission state. The audit records both panels, model labels, reason, time, revision and rounds. The operator command omits archived ballot bodies from its output. All three current jurors must recommend again and approve the same round. Existing task evidence, validation requirements and private sign-off remain in force. Returning Gemini requires a fresh round too. Use the latest round with `--replace local --with gemini --reason "Quota restored"` and omit the model argument.

@@ -105,10 +105,10 @@ def next_steps(g):
             )
     missing = [
         r
-        for r in REVIEWERS
+        for r in snapshot["reviewers"]
         if not g["recommendations"].get(r) or g["recommendations"][r].get("generated")
     ]
-    votes = [r for r in REVIEWERS if r not in g["votes"]]
+    votes = [r for r in snapshot["reviewers"] if r not in g["votes"]]
     phase = (
         "resolve"
         if steps
