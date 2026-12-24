@@ -29,6 +29,7 @@ COMMANDS = {
     "lab": "evaluation.lab",
     "smoke": "cli.smoke",
     "guardian": "cli.guardian",
+    "recover": "cli.recover",
     "reconnect": "cli.reconnect",
     "watch-mission": "cli.watch_mission",
     "doctor": "cli.doctor",

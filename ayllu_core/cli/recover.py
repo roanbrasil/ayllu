@@ -1,0 +1,133 @@
+"""Own a validation worker for one explicitly trusted release branch."""
+
+import argparse
+import fcntl
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import httpx
+
+from ayllu_core.cli.doctor import held
+from ayllu_core.coordination.goals import Goals, view
+from ayllu_core.coordination.mission_recovery import ActiveWork, prepare, validate
+from ayllu_core.coordination.pulse import coordinate
+from ayllu_core.runtime.team import Team
+
+
+def stop(child):
+    if child and child.poll() is None:
+        child.terminate()
+        try:
+            child.wait(15)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--thread", required=True)
+    parser.add_argument("--room", default="kafka-demo")
+    parser.add_argument("--branch", required=True)
+    parser.add_argument("--plan", required=True, type=Path)
+    parser.add_argument("--operations-plan", required=True, type=Path)
+    parser.add_argument("--once", action="store_true")
+    args = parser.parse_args()
+    store = Goals(args.room, args.thread)
+    plan = args.plan.resolve(strict=True)
+    with store.transaction() as g:
+        source = Path(g.get("development_project", g["project"]))
+        if (
+            plan.is_relative_to(source)
+            or plan.stat().st_uid != os.getuid()
+            or plan.stat().st_mode & 0o022
+        ):
+            parser.error("Use a trusted checks file outside the development checkout")
+
+    def shutdown(*_):
+        raise SystemExit
+
+    signal.signal(signal.SIGTERM, shutdown)
+    with store.path.with_suffix(".recovery").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        team = Team("kafka", args.room, "langchain")
+        child = None
+        active = None
+        try:
+            while True:
+                if any(
+                    held(store.path.with_suffix(ext)) for ext in (".guardian", ".watch")
+                ):
+                    parser.error("Another coordinator owns this mission")
+                with store.transaction() as g:
+                    if view(g)["status"] == "production_ready":
+                        return
+                try:
+                    checkout, path, operations = prepare(
+                        store, args.branch, args.operations_plan
+                    )
+                except ActiveWork:
+                    if args.once:
+                        raise
+                    print("Recovery waiting for active work", flush=True)
+                    coordinate(store, team)
+                    time.sleep(30)
+                    continue
+                if active != checkout or not child or child.poll() is not None:
+                    stop(child)
+                    active = checkout
+                    child = subprocess.Popen(
+                        [
+                            sys.executable,
+                            "-m",
+                            "ayllu_core",
+                            "loop",
+                            "--repo",
+                            str(checkout),
+                            "--thread",
+                            args.thread,
+                            "--room",
+                            args.room,
+                            "--plan",
+                            str(plan),
+                            "--supervised",
+                            "--interval",
+                            "5",
+                        ]
+                    )
+                    print("Selected", operations["base"], checkout, flush=True)
+                    deadline = time.monotonic() + 1800
+                try:
+                    result = validate(store, team, checkout, path, operations)
+                    if not args.once:
+                        coordinate(store, team)
+                except (OSError, TimeoutError, httpx.HTTPError):
+                    if args.once:
+                        raise
+                    print(
+                        "Recovery transport unavailable. Retrying in 30 seconds.",
+                        flush=True,
+                    )
+                    time.sleep(30)
+                    continue
+                print("Recovery", result, flush=True)
+                if result == "waiting":
+                    if time.monotonic() > deadline:
+                        raise TimeoutError(
+                            "Validation worker did not produce current checks"
+                        )
+                elif args.once:
+                    if result != "review_requested":
+                        raise SystemExit(1)
+                    return
+                time.sleep(5 if result == "waiting" else 30)
+        finally:
+            stop(child)
+
+
+if __name__ == "__main__":
+    main()

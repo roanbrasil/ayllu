@@ -96,6 +96,10 @@ def main():
     lock_path = loop_path(repo, args.room, args.thread).with_name("lock")
     with store.path.with_suffix(".guardian").open("a") as guard:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        from ayllu_core.cli.doctor import held
+
+        if held(store.path.with_suffix(".recovery")):
+            parser.error("Recovery supervisor owns this mission")
         with store.transaction() as selected:
             if selected["project"] != str(repo):
                 parser.error("Mission checkout changed while starting Guardian")
