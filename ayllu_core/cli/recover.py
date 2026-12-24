@@ -38,15 +38,23 @@ def main():
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     store = Goals(args.room, args.thread)
+    run(args, store, parser)
+
+
+def run(args, store, parser):
     plan = args.plan.resolve(strict=True)
     with store.transaction() as g:
         source = Path(g.get("development_project", g["project"]))
-        if (
-            plan.is_relative_to(source)
-            or plan.stat().st_uid != os.getuid()
-            or plan.stat().st_mode & 0o022
+        if plan.is_relative_to(source.resolve()) or plan.is_relative_to(
+            Path(g["project"]).resolve()
         ):
-            parser.error("Use a trusted checks file outside the development checkout")
+            parser.error("Keep the checks plan outside both checkouts")
+        if not plan.is_file() or plan.stat().st_uid != os.getuid():
+            parser.error("Checks plan must be a regular file owned by your user")
+        if plan.stat().st_mode & 0o022:
+            parser.error(
+                "Checks plan is writable by group or others. Review it and remove those write permissions"
+            )
 
     def shutdown(*_):
         raise SystemExit
