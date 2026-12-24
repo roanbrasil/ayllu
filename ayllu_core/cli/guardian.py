@@ -33,6 +33,10 @@ def main():
         help="Supervise the mission watcher and Qwen coordinator",
     )
     parser.add_argument("--operations-plan", type=Path)
+    parser.add_argument(
+        "--follow-branch",
+        help="Run Qwen recovery on a trusted local integration branch",
+    )
     parser.add_argument("--candidate-repo", type=Path)
     parser.add_argument("--reroute-overdue", action="store_true")
     parser.add_argument(
@@ -51,7 +55,22 @@ def main():
         parser.error(
             "Client check-ins require --watch-qwen in kafka-demo without --recover-unit"
         )
-    if args.operations_plan and not args.candidate_repo:
+    if args.follow_branch:
+        if not args.operations_plan or not args.watch_qwen:
+            parser.error("--follow-branch requires --operations-plan and --watch-qwen")
+        if any(
+            (
+                args.candidate_repo,
+                args.recover_unit,
+                args.reconnect_client,
+                args.reroute_overdue,
+                args.auto_review,
+                args.resume,
+                args.monitor,
+            )
+        ):
+            parser.error("Branch recovery requires exclusive coordinator mode")
+    elif args.operations_plan and not args.candidate_repo:
         parser.error("--operations-plan requires --candidate-repo")
     if args.recover_unit or args.reroute_overdue or args.candidate_repo:
         from ayllu_core.coordination.client_recovery import mapping
@@ -84,6 +103,12 @@ def main():
             g["attempts"].pop(agent, None)
             g["errors"].pop(agent)
             return
+    if args.follow_branch:
+        from ayllu_core.cli.recover import run
+
+        args.branch = args.follow_branch
+        args.once = False
+        return run(args, store, parser)
     if args.monitor:
         from ayllu_core.coordination.goal_worker import monitor
         from ayllu_core.runtime.team import Team

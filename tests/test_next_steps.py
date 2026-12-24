@@ -46,3 +46,14 @@ class NextSteps(unittest.TestCase):
         self.assertEqual(len(next_steps(self.g)["warnings"]), 2)
         self.g["commit"] = "new"
         self.assertFalse(next_steps(self.g)["warnings"])
+
+    def test_pinned_candidate_precedes_old_watcher(self):
+        self.g["check_plan"] = "checks"
+        self.g["manifest"] = {
+            "commit": "abc",
+            "run": "current",
+            "project": self.g["project"],
+            "checks": "checks",
+        }
+        self.g["intervention"] = {"candidate": {"commit": "old"}}
+        self.assertEqual(next_steps(self.g)["candidate"], "abc")

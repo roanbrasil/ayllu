@@ -7,7 +7,7 @@ def next_steps(g):
     snapshot = view(g)
     commit = g.get("commit", "")
     intervention = g.get("intervention", {})
-    candidate = (intervention.get("candidate") or {}).get("commit")
+    candidate = (g.get("manifest") or intervention.get("candidate") or {}).get("commit")
     operations = g.get("operations", {})
     tested = operations.get("base")
     warnings = []
