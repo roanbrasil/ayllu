@@ -1,0 +1,92 @@
+"""Mission-local cooldowns for unavailable CLIs. Never store provider output."""
+
+from .goals import REVIEWERS, log
+
+COOLDOWNS = {
+    "QuotaExhausted": 3600,
+    "RateLimited": 300,
+    "ProviderUnavailable": 120,
+    "AuthenticationRequired": 3600,
+    "PolicyBlocked": 3600,
+    "FileNotFoundError": 3600,
+}
+
+
+def locked_out(g, role, now):
+    entry = g.get("client_access", {}).get(role, {})
+    return entry.get("error") if entry.get("until", 0) > now else None
+
+
+def failed(g, role, reason, now):
+    if reason not in COOLDOWNS or locked_out(g, role, now):
+        return
+    table = g.setdefault("client_access", {})
+    old = table.get(role, {})
+    failures = old.get("failures", 0) + 1 if old.get("error") == reason else 1
+    delay = COOLDOWNS[reason]
+    if reason in ("QuotaExhausted", "RateLimited", "ProviderUnavailable"):
+        delay = min(86400, delay * 2 ** min(failures - 1, 10))
+    table[role] = {
+        "error": reason,
+        "since": now,
+        "until": now + delay,
+        "failures": failures,
+    }
+    log(g, "chair", "access_required", role, reason)
+    g["pending"][-1].update(target="operator")
+
+
+def recovered(g, role, started):
+    entry = g.get("client_access", {}).get(role)
+    if entry and entry.get("since", 0) <= started:
+        del g["client_access"][role]
+        if g.get("errors", {}).get(role) in COOLDOWNS:
+            g["errors"].pop(role)
+        log(g, "chair", "provider_recovered", role, "Valid provider response")
+
+
+def redirect(g, key, role, now):
+    """Move only unclaimed planning or an untouched scheduler review."""
+    from .reviewers import Router, unavailable
+
+    item = g["items"][key]
+    job = item.get("work", {})
+    if item.get("resolution") or item.get("closure") != "peer":
+        return False
+    route = g["routes"][key]
+    if not job and item.get("owner") == role:
+        history = route["owners"]
+        kind = "Planning"
+    elif (
+        job.get("managed_review")
+        and job.get("status") == "submitted"
+        and job.get("reviewers") == [role]
+        and not job.get("acknowledged")
+        and not job.get("approvals")
+    ):
+        history = route["reviewers"]
+        kind = "Review"
+    else:
+        return False
+    excluded = {role, item.get("owner"), item.get("agent"), job.get("agent"), *history}
+    options = [r for r in REVIEWERS if r not in excluded and not unavailable(g, r, now)]
+    if not options:
+        return False
+    replacement = Router(g, now).choose(key, options)
+    history.append(role)
+    if job:
+        job.update(reviewers=[replacement], acknowledged={}, reassigned_at=now)
+    else:
+        item["owner"] = replacement
+    row = g["progress"][key]
+    row.update(
+        owner=replacement,
+        attempts=0,
+        since=now,
+        action=f"{kind} transferred from {role} to {replacement}",
+    )
+    for field in ("retry", "warned", "model", "awaiting_probe"):
+        row.pop(field, None)
+    log(g, "chair", "provider_failover", key, f"{role} -> {replacement}")
+    g["pending"][-1].update(item=key, target=replacement)
+    return True

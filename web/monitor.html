@@ -111,7 +111,8 @@ function inspect(){
  $('hint').textContent='The watcher checks presence every minute. A running watcher does not guarantee model availability.'
  }else{
  field('Last signal',fmt(a.at));field('Last agent report',fmt(a.reported||a.at));field('Expires',a.at?fmt(a.at+data.ttl):'—');field('Expected finish',a.due&&a.due<now?'Overdue · '+fmt(a.due):fmt(a.due));field('Waiting for',a.target?a.target.split(',').map(t=>names[t]).join(', '):'—');field('Pending request',a.pending?'#'+a.pending:'—')
- if(a.review_error) field('Automated review',({PolicyBlocked:'Blocked by local permissions',AuthenticationRequired:'Login required',FileNotFoundError:'Client missing'})[a.review_error])
+ if(a.review_error) field('Automated review',({PolicyBlocked:'Blocked by local permissions',AuthenticationRequired:'Login required',FileNotFoundError:'Client missing',QuotaExhausted:'Provider quota exhausted',RateLimited:'Too many requests',ProviderUnavailable:'Provider unavailable'})[a.review_error])
+ if(a.retry_after_s>0) field('Next eligible attempt', 'In '+Math.ceil(a.retry_after_s/60)+' min')
  if(a.recovery) field('Recovery',({review_received:'Recovery review received. Check the worker status separately.',read_only_startup:'Client startup failed on a read-only filesystem.',permission_or_auth:'Check client login and MCP access.',mcp_connected_resume_worker:'MCP reachable. Resume the work session.',manual_intervention:'No response. Check client login.',signal_received:'Worker checked in',expired:'Previous signal expired'})[a.recovery]||a.recovery.replaceAll('_',' '))
  for(const [key,owner,action] of data.plan?.steps||[]) if(owner.split(' or ').includes(role))field(key,action)
  for(const h of a.responsibilities||[]) field(h.item, h.sender+' → '+h.reviewer+' · '+h.stage)

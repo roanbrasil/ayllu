@@ -232,6 +232,8 @@ class Progress(unittest.TestCase):
         class AuthenticationRequired(RuntimeError):
             pass
 
+        # No other independent peer exists when Claude authored this finding.
+        self.g["items"]["C2"]["agent"] = "claude"
         review.side_effect = AuthenticationRequired
         for _ in range(5):
             self.assertEqual(self.tick(), "access_required")
@@ -311,3 +313,71 @@ class Progress(unittest.TestCase):
                 )["status"],
                 "submitted",
             )
+
+    @patch("ayllu_core.coordination.progress.review")
+    def test_provider_fallback_preserves_evidence_and_votes(self, review):
+        from ayllu_core.runtime.workers import QuotaExhausted
+
+        review.side_effect = [
+            QuotaExhausted("sensitive output"),
+            {"verdict": "accept", "test": "proof", "reason": "Matched exact proof"},
+        ]
+        self.assertEqual(self.tick(), "failover")
+        job = self.g["items"]["C2"]["work"]
+        first = review.call_args.args[2]
+        alternate = job["reviewers"][0]
+        self.assertEqual({first, alternate}, {"gemini", "claude"})
+        self.assertNotIn("sensitive output", str(self.g))
+        self.assertEqual(self.g["client_access"][first]["error"], "QuotaExhausted")
+        self.assertEqual(self.tick(), "accepted")
+        self.assertEqual(review.call_args.args[2], alternate)
+        self.assertEqual(self.count("provider_failover"), 1)
+        self.assertFalse(self.g["votes"])
+
+    @patch("ayllu_core.coordination.progress.review")
+    def test_two_unavailable_reviewers_do_not_bounce(self, review):
+        from ayllu_core.runtime.workers import RateLimited
+
+        review.side_effect = RateLimited
+        self.assertEqual(self.tick(), "failover")
+        for _ in range(20):
+            self.assertEqual(self.tick(), "access_required")
+        self.assertEqual(review.call_count, 2)
+        self.assertEqual(self.count("provider_failover"), 1)
+        role = self.g["items"]["C2"]["work"]["reviewers"][0]
+        self.g["client_access"][role]["until"] = 0
+        review.side_effect = None
+        review.return_value = {
+            "verdict": "accept",
+            "test": "proof",
+            "reason": "Proof present",
+        }
+        self.assertEqual(self.tick(), "accepted")
+        self.assertNotIn(role, self.g["client_access"])
+        self.assertEqual(self.count("provider_recovered"), 1)
+
+    @patch("ayllu_core.coordination.progress.review")
+    def test_failed_planner_hands_off_unclaimed_item(self, review):
+        from ayllu_core.runtime.workers import ProviderUnavailable
+
+        self.file.write_text("missing")
+        review.side_effect = ProviderUnavailable
+        self.assertEqual(self.tick(), "failover")
+        self.assertNotEqual(self.g["items"]["C2"]["owner"], "codex")
+        self.assertNotIn("work", self.g["items"]["C2"])
+        self.assertEqual(self.g["items"]["C1"]["owner"], "maintainer")
+
+    @patch("ayllu_core.coordination.progress.review")
+    def test_quota_retry_after_long_cooldown(self, review):
+        from ayllu_core.runtime.workers import QuotaExhausted
+
+        self.g["items"]["C2"]["agent"] = "claude"
+        review.side_effect = [
+            QuotaExhausted,
+            {"verdict": "accept", "test": "proof", "reason": "Passed proof test"},
+        ]
+        with patch("time.time", return_value=10000):
+            self.assertEqual(self.tick(), "access_required")
+        with patch("time.time", return_value=13601):
+            self.assertEqual(self.tick(), "accepted")
+        self.assertEqual(review.call_count, 2)

@@ -92,12 +92,18 @@ def public_snapshot(g):
 
 
 def eligible(g, agent):
+    from ayllu_core.runtime.workers import paused
+
+    from .providers import locked_out
+
+    if paused(agent) or locked_out(g, agent, time.time()):
+        return False
     previous = g["attempts"].get(agent)
     if not previous:
         return True
     if agent == "local" and g.get("summary"):
         return False
-    if g["errors"].get(agent) in {
+    if agent not in g.get("client_access", {}) and g["errors"].get(agent) in {
         "AuthenticationRequired",
         "PolicyBlocked",
         "FileNotFoundError",
@@ -150,6 +156,7 @@ def run_turn(team, store, auto):
         ticket = reserve(g, agent, model, phase)
         if ticket is False:
             return
+        started_at = time.time()
         epoch = g["round"]
         count = g["attempts"].get(agent, {}).get("count", 0) + 1
         token = uuid.uuid4().hex
@@ -235,6 +242,9 @@ def run_turn(team, store, auto):
                     answer["why"],
                 )
                 g["recommendations"][agent]["generated"] = True
+                from .providers import recovered
+
+                recovered(g, agent, started_at)
     except Exception as exc:  # noqa: BLE001 - do not forward CLI error details
         with store.transaction() as g:
             if (
@@ -242,6 +252,9 @@ def run_turn(team, store, auto):
                 and g["attempts"].get(agent, {}).get("token") == token
             ):
                 g["attempts"][agent]["retry_at"] = time.time() + 30 * 2 ** (count - 1)
+                from .providers import failed
+
+                failed(g, agent, type(exc).__name__, time.time())
                 g["errors"][agent] = type(exc).__name__
                 log(g, agent, "unavailable", model, type(exc).__name__)
 
