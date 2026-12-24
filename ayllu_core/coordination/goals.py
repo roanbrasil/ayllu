@@ -339,6 +339,7 @@ def view(g):
                 "token_budget",
                 "previous_runs",
                 "jury_changes",
+                "local_juror",
                 "pending",
                 "attempts",
                 "executions",

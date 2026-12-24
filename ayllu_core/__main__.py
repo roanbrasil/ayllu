@@ -12,6 +12,7 @@ COMMANDS = {
     "listen": "cli.listen",
     "loop": "cli.loop",
     "qwen": "cli.qwen",
+    "local-juror": "cli.local_juror",
     "local": "cli.qwen",
     "sample": "cli.sample",
     "connect": "cli.connect",

@@ -255,3 +255,30 @@ A successful manual or automatic rotation consumes the policy. The current panel
 ./ayllu goal jury-policy --thread chaski-lab --round ROUND_FROM_OUTPUT \
   --disable --reason "Provider restored"
 ```
+
+### Run a dedicated Ollama juror
+
+Use a separate process for the local seat. The coordinator and this juror can share a model and therefore share failure modes. The juror starts each inference with a fresh prompt, receives no peer ballots and cannot call tools through its response. Its scope is the recorded evidence. It does not rerun tests or attest to the identity of a model behind an endpoint.
+
+With the Spark tunnel running, a mission budget configured and a policy armed or a local seat assigned, inspect the connection from the repository root.
+
+```bash
+./ayllu local-juror --thread chaski-lab --model qwen3:30b-a3b \
+  --host http://127.0.0.1:21434 --once
+./ayllu goal jury --thread chaski-lab
+```
+
+Inspection makes no inference or vote. An unassigned client exits the single check before contacting Ollama. The default Kafka room is kafka-demo. Use the same KAFKA_BOOTSTRAP environment as the Guardian. The MCP server runs as a child over stdio. The local goal file is authoritative and Kafka carries usage and mission notifications.
+
+**Voting authority.** Adding `--participate` authorizes real recommendations and votes for the local seat. The following service includes that flag. Install it only when an independent session with this model should participate. Use the matching thread as the instance name.
+
+```bash
+install -Dm644 examples/spark/ayllu-local-juror@.service ~/.config/systemd/user/ayllu-local-juror@.service
+systemctl --user daemon-reload
+systemctl --user enable --now ayllu-local-juror@chaski-lab
+journalctl --user -u ayllu-local-juror@chaski-lab -n 15 --no-pager
+```
+
+The process checks every minute. An installed model and available token reservation capacity are necessary for standby. The ten-minute lease expires after the process stops. Once seated, the juror waits for clean validation and resolved items. It must produce a new decision for the approval phase after all independent recommendations arrive. A wrong commit, incomplete list of checks or items, truncated response or model refusal withholds endorsement. The operator can inspect the last turn through `goal jury`. A hold suppresses repeat calls on unchanged evidence in the same phase. Evidence packets above 12,000 JSON bytes require scope reduction. Private sign-off references stay out of the packet.
+
+Actual usage is settled even for stale responses. If the model connection drops before counts return, inspect the pending reservation with `goal budget` and reconcile measured usage before retrying. The service restarts on process failure. To stop it, run `systemctl --user disable --now ayllu-local-juror@chaski-lab`. Stopping the service does not change the seated jury.
