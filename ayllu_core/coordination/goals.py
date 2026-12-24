@@ -20,6 +20,10 @@ REVIEWERS = ("codex", "gemini", "claude")
 FEATURE_ID = re.compile(r"idea-[a-z0-9][a-z0-9-]{0,47}")
 
 
+def assignable(key, issue):
+    return issue.get("closure") == "peer" or key.startswith("idea-")
+
+
 def feature_id(text, key=""):
     if key:
         slug = key.strip().lower()
@@ -50,6 +54,8 @@ def add_feature(
     if item in g["items"]:
         raise ValueError(f"Feature {item} already exists")
     record = {"text": text, "owner": owner, "kind": "feature"}
+    if g.get("closure_enabled"):
+        record["closure"] = "peer"
     if issue:
         record["issue"] = required_text(issue, 120)
     g["items"][item] = record
@@ -221,6 +227,8 @@ def sync(g, revision, clean, loop):
                 "kind": "finding",
             }
             invalidate(g)
+            if g.get("closure_enabled"):
+                g["items"][key]["closure"] = "peer"
             log(g, "chair", "finding", key, "Imported from the engineering roadmap")
     g["live"] = 0 <= time.time() - loop.get("last_poll", 0) < 90
 
@@ -289,12 +297,15 @@ def update(g, agent, epoch, action, text, reason, item="", target="team"):
     if action in ("question", "finding", "reject"):
         item = "R" + str(len(g["history"]) + 1)
         g["items"][item] = dict(**record, kind=action, owner=target)
+        if g.get("closure_enabled") and action == "finding":
+            g["items"][item]["closure"] = "peer"
         invalidate(g)
     elif action == "resolve":
         issue = g["items"].get(item)
         if (
             not issue
-            or item.startswith("idea-")
+            or assignable(item, issue)
+            or issue.get("closure") == "maintainer"
             or issue.get("resolution")
             or agent not in REVIEWERS
             or issue.get("agent") == agent

@@ -40,6 +40,15 @@ def pin(g, commit, repo, plan):
         }
     )
     invalidate(g)
+    if g.get("closure_enabled"):
+        g["previous_runs"][-1]["item_evidence"] = {
+            key: {name: item[name] for name in ("work", "resolution") if name in item}
+            for key, item in g["items"].items()
+            if "work" in item or "resolution" in item
+        }
+        for item in g["items"].values():
+            item.pop("work", None)
+            item.pop("resolution", None)
     g["manifest"] = manifest
     g.pop("candidate_fault", None)
     log(g, "chair", "candidate", commit, "Operator pinned a new validation run")

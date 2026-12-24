@@ -463,8 +463,17 @@ def goal_status(thread: str, compact: bool = False, offset: int = 0) -> dict[str
 
 
 @server.tool()
+def closure_status(thread: str) -> dict[str, Any]:
+    """Read validation gates, evidence owners and the next action without voting."""
+    from ayllu_core.coordination.next_steps import next_steps
+
+    with mission(thread).transaction() as g:
+        return next_steps(g)
+
+
+@server.tool()
 def roadmap_next(thread: str, revision: str) -> dict[str, Any]:
-    """Atomically claim one assigned or available idea, or return the existing lease."""
+    """Atomically claim one assigned or available review item, or return the existing lease."""
     from ayllu_core.coordination.assignments import next_assignment
 
     with mission(thread).transaction() as state:
@@ -519,7 +528,7 @@ def roadmap_work(
     reviewers: list[str] | None = None,
 ) -> dict[str, Any]:
     """Submit with one or two reviewers. Each must acknowledge then accept or return.
-    Claim an idea for 20 minutes. Pass the ticket for later actions. Use the full
+    Claim an eligible item for 20 minutes. Pass the ticket for later actions. Use the full
     goal_status revision. Submit and review with concise, non-sensitive evidence."""
     from ayllu_core.coordination.assignments import transition
 

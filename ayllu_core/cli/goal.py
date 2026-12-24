@@ -227,6 +227,18 @@ def main(argv=None, *, root=STATE):
                 action="store_true",
                 help="Print accepted references without posting",
             )
+    closure = sub.add_parser(
+        "closure", help="Enable independent review for criteria and findings"
+    )
+    closure.add_argument("--thread", required=True)
+    closure.add_argument("--room", default="kafka-demo")
+    closure.add_argument("--maintainer", action="append", default=[])
+    sign = sub.add_parser(
+        "signoff", help="Record a maintainer sign-off reference locally"
+    )
+    sign.add_argument("--room", default="kafka-demo")
+    for name in ("thread", "item", "commit", "round", "reference"):
+        sign.add_argument("--" + name, required=True)
     args = parser.parse_args(argv)
 
     try:
@@ -236,6 +248,18 @@ def main(argv=None, *, root=STATE):
             return 0
 
         store = Goals(args.room, args.thread, root=root)
+        if args.action in ("closure", "signoff"):
+            from ayllu_core.coordination.closure import configure as enable
+            from ayllu_core.coordination.closure import signoff
+            from ayllu_core.coordination.next_steps import display, next_steps
+
+            with store.transaction() as g:
+                if args.action == "closure":
+                    enable(g, args.maintainer)
+                else:
+                    signoff(g, args.item, args.commit, args.round, args.reference)
+                print(display(next_steps(g)))
+            return 0
         if args.action == "budget":
             from ayllu_core.coordination.budget import configure, settle, status
 

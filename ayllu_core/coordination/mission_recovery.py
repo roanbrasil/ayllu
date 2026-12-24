@@ -103,7 +103,11 @@ def distribute(store, team, head, run_id):
         counts = dict.fromkeys(REVIEWERS, 0)
         assignments = []
         for key, item in sorted(g["items"].items()):
-            if item.get("resolution") or item.get("work"):
+            if (
+                item.get("closure") == "maintainer"
+                or item.get("resolution")
+                or item.get("work")
+            ):
                 continue
             owner = item.get("owner")
             if owner not in REVIEWERS:

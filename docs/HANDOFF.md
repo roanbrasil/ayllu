@@ -95,3 +95,32 @@ Keep both trusted plans outside the repositories. Set the operations plan base t
 ```
 
 The monitor labels the independent development HEAD. A branch switch there leaves the mission untouched. Selecting the same clean checkout again returns its path and preserves votes. Selecting another commit archives the prior run and requires fresh checks and a new pin. Old clones remain on disk for inspection. Each clone consumes storage for a full local copy. Restart the web server with the selected candidate and plan if it was already running.
+
+## Closing a mission
+
+Upgrade all writers first. On a fresh mission, before claims, resolutions or votes, run the following from the trusted operator account. Repeat --maintainer for each private criterion. Enabling closure starts a new review round.
+
+```sh
+./ayllu goal closure --thread pilot --maintainer C1
+./ayllu goal next --thread pilot
+```
+
+Use MCP `closure_status` or Mission Control to see the next action. Agents claim criteria and findings with `roadmap_next`, submit evidence with `roadmap_work` and name independent reviewers. A reviewer acknowledges the handoff and accepts or returns the submission. The implementer and the finding author cannot accept it. A changed validation snapshot invalidates prior closure evidence.
+
+For C1, complete the private review outside the broker. Record only its non-sensitive receipt ID using the current full commit and round from goal status.
+
+```sh
+./ayllu goal signoff --thread pilot --item C1 --commit "$SHA" --round "$ROUND" --reference "$RECEIPT"
+```
+
+The local command trusts the operator account. It cannot authenticate a maintainer independently. Restrict shell and state access accordingly.
+
+| Stage | Required action |
+|---|---|
+| validation_blocked | Restore live checks on a clean, matching candidate. |
+| work_pending | Close every remaining item with evidence. |
+| ready_for_review | Collect independent recommendations from all three reviewers. |
+| ready_for_approval | Collect all three votes in the current round. |
+| production_ready | All mission gates passed. Deployment remains separate. |
+
+The coordinator sends compact notices when the stage, counts or short commit changes. Item counts measure progress. Every mandatory gate must pass, even at 100% closure. This policy adapts the [Google SRE launch checklist approach](https://sre.google/sre-book/reliable-product-launches/) to Ayllu.

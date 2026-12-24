@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from ayllu_core.coordination.channels import observe
-from ayllu_core.coordination.goals import REVIEWERS, log, loop_path, view
+from ayllu_core.coordination.goals import REVIEWERS, assignable, log, loop_path, view
 from ayllu_core.runtime.team import MODEL
 
 TTL = 900
@@ -131,7 +131,7 @@ def bottlenecks(g, now, threshold=1800):
     pending = 0
     for key, issue in g["items"].items():
         job = issue.get("work", {})
-        if issue.get("resolution") or not key.startswith("idea-") or not job:
+        if issue.get("resolution") or not assignable(key, issue) or not job:
             continue
         if job["status"] == "working" and job["expires"] <= now:
             expired.append(key)
@@ -193,7 +193,7 @@ def requests(g, state, now):
         return {}
     pending = {}
     for key, i in g["items"].items():
-        if not key.startswith("idea-") or i.get("resolution"):
+        if not assignable(key, i) or i.get("resolution"):
             continue
         work = i.get("work", {})
         owner = work.get("agent", i["owner"])
@@ -387,6 +387,11 @@ def coordinate_once(store, team, choose):
         save()
         if len(rows) < 100:
             break
+    if g.get("closure_enabled"):
+        from .closure import announce
+
+        announce(g, state, team.bus, store.thread)
+        save()
     pending = monitored_requests(g, state, time.time())
     if not pending:
         return

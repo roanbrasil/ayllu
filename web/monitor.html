@@ -36,7 +36,7 @@ aside button{width:100%;margin-top:12px}#feedback{display:block;color:var(--gree
 
 <main>
 <div class="row title"><div><h1>Agent network</h1><div class="muted mono" id="mission"></div></div><div class="tools"><button id="refresh">Refresh</button><button id="start" class="primary" disabled>Start monitor</button></div></div>
-<div id="error" role="alert"></div><div id="budget" role="status" class="muted mono"></div>
+<div id="error" role="alert"></div><div id="closure" role="status" class="muted"></div><div id="budget" role="status" class="muted mono"></div>
 <div class="stats"><div><small>Fresh heartbeats</small><b id="fresh">—</b></div><div><small>Open blockers</small><b id="blocks">—</b></div><div><small>Approvals</small><b id="votes">—</b></div><div><small>Guardian</small><b id="guard">—</b></div></div>
 <div class="layout"><section class="panel"><div class="row head"><h2>Message flow</h2><div class="tools"><button id="replay" disabled>Replay last 6</button><button id="motion">Pause motion</button></div></div>
 <div id="scene">
@@ -132,6 +132,13 @@ function draw(d){
  $('error').textContent=!d.online?'Kafka unavailable · Showing last known messages':d.error?'Coordinator poll failed. Check watcher logs.':''
  $('broker').textContent=d.online?'Online':'Offline'
  $('fresh').textContent=Object.values(d.agents).filter(a=>a.at&&a.mode!=='expired').length+' / 3'
+ const p=d.plan
+ if(p?.stage){
+ const labels={validation_blocked:'Validation blocked',work_pending:'Evidence pending',ready_for_review:'Ready for review',ready_for_approval:'Ready for approval',production_ready:'Production ready'}
+ const first=p.steps[0]
+ const next=first?first[1]+' · '+first[2]:p.reviews_due.length?'Reviews due from '+p.reviews_due.join(', '):p.votes_due.length?'Approvals due from '+p.votes_due.join(', '):'All gates passed'
+ $('closure').textContent=labels[p.stage]+' · '+p.closed+'/'+p.total+' items closed · '+next
+ }
  const b=d.budget
  $('budget').textContent=b&&b.state!=='unconfigured'?'Managed tokens · '+b.state+' · '+b.spent.toLocaleString()+' used · '+b.held.toLocaleString()+' reserved · '+b.remaining.toLocaleString()+' available of '+b.limit.toLocaleString()+(b.denied?' · Deferred '+b.denied.route:''):''
  $('votes').textContent=d.approvals+' / 3';$('blocks').textContent=d.blockers;$('guard').textContent=d.services.guardian?'Running':'Stopped'
