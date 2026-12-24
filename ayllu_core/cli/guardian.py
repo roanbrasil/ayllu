@@ -48,7 +48,14 @@ def main():
     parser.add_argument("--auto-review", action="store_true")
     parser.add_argument("--resume", choices=(*REVIEWERS, "local"))
     parser.add_argument("--monitor", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--assignment-plan",
+        type=Path,
+        help="Delegate named validation checks to a local executor",
+    )
     args = parser.parse_args()
+    if args.assignment_plan and not args.follow_branch:
+        parser.error("--assignment-plan requires --follow-branch")
     if args.reconnect_client and (
         not args.watch_qwen or args.room != "kafka-demo" or args.recover_unit
     ):

@@ -124,3 +124,21 @@ The local command trusts the operator account. It cannot authenticate a maintain
 | production_ready | All mission gates passed. Deployment remains separate. |
 
 The coordinator sends compact notices when the stage, counts or short commit changes. Item counts measure progress. Every mandatory gate must pass, even at 100% closure. This policy adapts the [Google SRE launch checklist approach](https://sre.google/sre-book/reliable-product-launches/) to Ayllu.
+
+## Guardian validation assignments
+
+With branch recovery enabled, add `--assignment-plan /private/assignments.json` to Guardian. Store this operator-owned file outside both repositories, with mode 0600. Use the active manifest's full commit and operations plan digest. For example, replace the two placeholders below.
+
+```json
+{
+  "base": "<manifest.commit>",
+  "plan": "<manifest.plan>",
+  "items": {
+    "C2": {"owner": "codex", "check": "task-lifecycle", "reviewer": "claude"}
+  }
+}
+```
+
+After validation passes, a single local worker can claim an untouched peer item and repeat the named approved check in a temporary clone. It records the log digest and requests independent review. The local identity identifies automation. A passing check alone cannot close an item. Failed checks release the lease. Inspect the run before manually reclaiming failed work. A changed SHA or operations digest requires a refreshed assignment file and Guardian restart.
+
+The clone isolates Git changes only. Checks run with the operator's OS permissions. Use trusted code and plans in a restricted environment. The reconnect client remains read-only. The assignment file cannot supply arbitrary commands or grant approval rights.

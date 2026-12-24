@@ -7,6 +7,7 @@ import signal
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
@@ -56,6 +57,12 @@ def run(args, store, parser):
                 "Checks plan is writable by group or others. Review it and remove those write permissions"
             )
 
+    scope = None
+    if getattr(args, "assignment_plan", None):
+        from ayllu_core.coordination.scoped import execute_one, load_scope
+
+        scope = load_scope(args.assignment_plan, source, g["project"])
+
     def shutdown(*_):
         raise SystemExit
 
@@ -65,6 +72,8 @@ def run(args, store, parser):
         team = Team("kafka", args.room, "langchain")
         child = None
         active = None
+        executor = ThreadPoolExecutor(max_workers=1)
+        future = None
         try:
             while True:
                 if any(
@@ -111,6 +120,11 @@ def run(args, store, parser):
                     deadline = time.monotonic() + 1800
                 try:
                     result = validate(store, team, checkout, path, operations)
+                    if future and future.done():
+                        print("Scoped validation", future.result(), flush=True)
+                        future = None
+                    if scope and result == "review_requested" and future is None:
+                        future = executor.submit(execute_one, store, scope, operations)
                     if not args.once:
                         coordinate(store, team)
                 except (OSError, TimeoutError, httpx.HTTPError):
@@ -135,6 +149,7 @@ def run(args, store, parser):
                 time.sleep(5 if result == "waiting" else 30)
         finally:
             stop(child)
+            executor.shutdown()
 
 
 if __name__ == "__main__":
