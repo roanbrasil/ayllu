@@ -13,7 +13,7 @@ from ayllu_core.coordination.budget import admission
 from ayllu_core.coordination.candidate import fault
 from ayllu_core.coordination.goals import REVIEWERS, digest, log
 from ayllu_core.runtime.team import MODEL, POLICY
-from ayllu_core.runtime.workers import invoke
+from ayllu_core.runtime.workers import AGY_MODEL, invoke
 
 STALL = 1200
 RETRY = 300
@@ -243,11 +243,13 @@ def review(store, team, role, model, task, tests, analysis_only):
             + json.dumps([task, tests])
         )
     with admission(store, role, model, "review") as usage:
-        text, counts = invoke(role, model, prompt)
+        text, counts = invoke("agy" if model == AGY_MODEL else role, model, prompt)
         for actual, inputs, outputs in counts:
             usage.append((inputs, outputs))
             team.record(role, actual, inputs, outputs, store.thread, "review")
-    result = json.loads(text)
+    result = json.loads(
+        text.strip().removeprefix("```json").removesuffix("```").strip()
+    )
     if (
         not isinstance(result, dict)
         or result.get("verdict") not in ("accept", "incomplete")
@@ -347,6 +349,8 @@ def cycle(store, team, plan, contracts):
         attempt = attempt % 3
         ticket = item.get("work", {}).get("ticket")
         model = POLICY[role]["advanced" if attempt else "standard"]
+        if role == "gemini" and os.getenv("AYLLU_GOOGLE_CLI") == "agy":
+            model = AGY_MODEL
         row = g["progress"][key]
         row.update(
             model=model,
