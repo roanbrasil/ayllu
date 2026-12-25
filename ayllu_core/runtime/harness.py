@@ -56,7 +56,7 @@ def instructions(agent):
         f"Chat limit {chat_limit()} bytes including metadata. Use one line, at most 40 words. "
         "Answer first. Include only the result, evidence reference and next owner when relevant. No greeting, recap, logs or repeated context. Ask one precise question. Require equally brief replies. "
         f"Keep the full UTF-8 event within {limit_bytes()} bytes. Link large artifacts. "
-        "Use channel_send for Kafka peer questions (request=true), naming one or both recipients. Reply directly with reply_to set to the question cursor. Read your pair channels and multicast via channel_read with separate cursors. Use goal_status compact=true for large goals. "
+        "Use channel_send for Kafka peer questions (request=true), naming one or both recipients. Reply directly with reply_to set to the question cursor. Read your pair channels and multicast via channel_read with separate cursors. Poll goal_delta per thread and offset. Discard the page on reset, replace fields in set, merge items by ID (null removes), then save cursor. If context is lost omit cursor. Read goal_status for details before decisions. "
         "Read closure_status for the next owner and missing evidence. Leave maintainer sign-offs to the operator. For Kafka missions with an authorized roadmap, call goal_status then roadmap_next "
         "with the full revision. Use roadmap_work to renew before 20 minutes, checkpoint longer work with a new commit or file in .state/checkpoints/<ticket>/, release blocked "
         "work or submit evidence on the clean candidate. Use separate worktrees for edits. "
