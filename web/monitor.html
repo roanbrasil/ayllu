@@ -32,11 +32,22 @@ aside button{width:100%;margin-top:12px}#feedback{display:block;color:var(--gree
 #dependencies path{animation:travel 1.6s linear infinite}
 [hidden]{display:none!important}#scene.paused path{animation:none}
 @media(max-width:620px){.event strong{grid-column:1/-1}.event span:last-child{grid-column:1/-1}.event{gap:1px 10px}}
+#tokens{margin:12px 0;padding:12px 16px;border:1px solid var(--line);border-radius:14px}
+#tokens summary{cursor:pointer;font-weight:650}
+#tokenGroups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin:16px 0}
+#tokenGroups>div{max-height:240px;overflow:auto;padding-right:6px}
+#tokenGroups>div>div{display:grid;grid-template-columns:1fr auto;gap:5px 12px;margin-top:10px;font-size:13px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#tokenGroups i{grid-column:1/-1;height:4px;border-radius:6px;background:var(--violet)}
+#tokenGroups>div:first-child i{background:var(--green)}
+@media(max-width:720px){#tokenGroups{grid-template-columns:1fr}}
 </style><link rel="stylesheet" href="/shell.css"><script src="/shell.js"></script></head><body class="monitor"><header id="top"><a class="brand" href="/activity"><img alt="" src="/logo?v=3">Ayllu</a><a id="back" href="/activity">Activity</a><a id="maplink" href="/monitor" aria-current="page">Live map</a><a id="goals" href="/goals">Goals</a><div id="tools"><small id="sync" role="status">Connecting…</small><button id="theme" title="Switch theme">☀ Light</button></div></header>
 
 <main>
 <div class="row title"><div><h1>Agent network</h1><div class="muted mono" id="mission"></div></div><div class="tools"><button id="refresh">Refresh</button><button id="start" class="primary" disabled>Start monitor</button></div></div>
 <div id="error" role="alert"></div><div id="closure" role="status" class="muted"></div><details><summary>Assignment progress and escalation</summary><div id="workProgress"></div></details><div id="budget" role="status" class="muted mono"></div>
+<details id="tokens" hidden><summary id="tokenTitle">Token usage</summary>
+<div id="tokenGroups"></div><div id="tokenMetrics" class="muted"></div>
+<p id="tokenForecast"></p><small>Each column breaks down the same settled total. Forecast excludes future shared calls and final votes.</small></details>
 <div class="stats"><div><small>Fresh heartbeats</small><b id="fresh">—</b></div><div><small>Open blockers</small><b id="blocks">—</b></div><div><small>Approvals</small><b id="votes">—</b></div><div><small>Guardian</small><b id="guard">—</b></div></div>
 <div class="layout"><section class="panel"><div class="row head"><h2>Message flow</h2><div class="tools"><button id="replay" disabled>Replay last 6</button><button id="motion">Pause motion</button></div></div>
 <div id="scene">
@@ -128,7 +139,44 @@ function inspect(){
  $('start').disabled=offline||sending||data.services.watch||data.status==='production_ready'
  $('start').textContent=data.services.watch?'Monitor running':'Start monitor'
 }
+function drawTokens(d){
+ const t=d.token_report, b=d.budget, panel=$('tokens')
+ panel.hidden=!t
+ if(!t)return
+ const signature=JSON.stringify([t,b.spent,b.held,b.remaining])
+ if(panel.lastReport===signature)return
+ const n=x=>x.toLocaleString()
+ $('tokenTitle').textContent='Token intelligence · View breakdown and forecast'
+ $('tokenMetrics').textContent=[
+  n(b.held)+' reserved ('+n(t.unconfirmed)+' unconfirmed)',
+  n(t.retry)+' on review retries within usage',
+  n(t.saved)+' estimated saved by plan reuse'
+ ].join('  ·  ')
+ const forecast=$('tokenForecast')
+ forecast.textContent=t.open===0?'No open peer tasks':t.additional==null?
+  'Forecast needs 3 completed tasks with usage ('+t.samples+'/3).':
+  n(t.additional)+' more tokens estimated for '+t.open+' open peer tasks based on '+t.samples+' completed tasks. '+(t.shortfall?n(t.shortfall)+' above available budget.':'Within available budget.')
+ forecast.style.fontWeight=t.shortfall?700:400
+ const root=$('tokenGroups')
+ root.replaceChildren()
+ for(const [group,label] of [['agents','Agent'],['models','Requested model'],['tasks','Task']]){
+  const col=element(root,'div','')
+  element(col,'strong',label)
+  const rows=Object.entries(t[group])
+  if(group==='tasks'&&t.shared)rows.push(['Shared / unattributed',t.shared])
+  if(!rows.length)element(col,'p','No settled usage')
+  for(const [key,amount] of rows.sort((a,b)=>b[1]-a[1])){
+   const row=element(col,'div','')
+   element(row,'span',key)
+   element(row,'b',n(amount))
+   const bar=element(row,'i','')
+   bar.style.width=(100*amount/Math.max(1,b.spent))+'%'
+  }
+ }
+ panel.lastReport=signature
+}
 function draw(d){
+ drawTokens(d)
  data=d;offline=false
  $('back').href='/activity?thread='+encodeURIComponent(d.thread);$('mission').textContent=(d.context?.title?d.context.title+' · ':'')+d.thread+' / '+d.room+' / '+d.commit.slice(0,12)+(d.development_commit?' · Development '+d.development_commit.slice(0,12):'')+(d.candidate_issue?' · '+d.candidate_issue:'')+(d.assistance?.length?' · Follow-up: '+d.assistance.map(x=>x.owner).join(', '):'')
  $('sync').textContent='Updated '+new Date().toLocaleTimeString()+' · 5s refresh'

@@ -60,17 +60,25 @@ def status(g):
     }
 
 
-def reserve(g, agent, model, phase):
+def reserve(g, agent, model, phase, item="", retry=False):
     b = g.get("token_budget")
     if b is None:
         return None
+    if item and item not in g.get("items", {}):
+        raise ValueError("Unknown mission item")
     route = f"{agent}/{model}/{phase}"
     forecast = max(b["reserve"], b["usage"].get(route, {}).get("peak", 0))
     if forecast > status(g)["remaining"]:
         b["denied"] = {"route": route, "tokens": forecast}
         return False
     ticket = uuid.uuid4().hex
-    b["pending"][ticket] = {"route": route, "tokens": forecast, "at": time.time()}
+    b["pending"][ticket] = {
+        "route": route,
+        "tokens": forecast,
+        "at": time.time(),
+        "item": item,
+        "retry": retry,
+    }
     b.pop("denied", None)
     return ticket
 
@@ -84,6 +92,12 @@ def settle(g, ticket, counts):
     total = sum(i + o for i, o in counts)
     item = b["pending"].pop(ticket)
     b["spent"] += total
+    if item.get("item"):
+        tasks = b.setdefault("tasks", {})
+        key = item["item"]
+        tasks[key] = tasks.get(key, 0) + total
+    if item.get("retry"):
+        b["retry_tokens"] = b.get("retry_tokens", 0) + total
     route = b["usage"].setdefault(item["route"], {"calls": 0, "tokens": 0, "peak": 0})
     route["calls"] += 1
     route["tokens"] += total
@@ -92,9 +106,9 @@ def settle(g, ticket, counts):
 
 
 @contextmanager
-def admission(store, agent, model, phase):
+def admission(store, agent, model, phase, item="", retry=False):
     with store.transaction() as g:
-        ticket = reserve(g, agent, model, phase)
+        ticket = reserve(g, agent, model, phase, item, retry)
     if ticket is False:
         raise BudgetStop("Insufficient mission tokens")
     with account(store, ticket) as counts:
@@ -117,7 +131,7 @@ def account(store, ticket):
                     g["token_budget"]["pending"][ticket]["unconfirmed"] = True
 
 
-def client_reserve(g, agent, model):
+def client_reserve(g, agent, model, item=""):
     if not model.strip() or len(model) > 128 or not model.isprintable():
         raise ValueError("Invalid model identifier")
     if "token_budget" not in g:
@@ -125,7 +139,7 @@ def client_reserve(g, agent, model):
     for ticket, hold in g["token_budget"]["pending"].items():
         if hold.get("client") == agent:
             return {"state": "pending", "model": hold["model"], "ticket": ticket}
-    ticket = reserve(g, agent, model, "client")
+    ticket = reserve(g, agent, model, "client", item)
     if not ticket:
         return {"state": "deferred"}
     hold = g["token_budget"]["pending"][ticket]
