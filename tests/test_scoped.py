@@ -87,3 +87,37 @@ class Scoped(unittest.TestCase):
             load_scope(path, "/repo", "/other")
         path.chmod(0o600)
         self.assertEqual(load_scope(path, "/repo", "/other"), self.scope)
+
+    def test_resume_expired_guardian_check_once(self):
+        with (
+            patch("ayllu_core.coordination.scoped.verify", side_effect=SystemExit),
+            self.assertRaises(SystemExit),
+        ):
+            self.execute()
+        job = self.g["items"]["C2"]["work"]
+        self.assertEqual(self.execute(), "idle")
+        job["expires"] = 0
+
+        def verify(repo, base, check, log):
+            log.write_text("verified")
+            return "passed"
+
+        with patch("ayllu_core.coordination.scoped.verify", side_effect=verify):
+            self.assertEqual(self.execute(), "passed")
+        new = self.g["items"]["C2"]["work"]
+        self.assertNotEqual(new["ticket"], job["ticket"])
+        self.assertEqual(new["status"], "submitted")
+        self.assertEqual(self.execute(), "idle")
+        self.assertEqual(
+            [a["status"] for a in self.g["executions"].values()],
+            ["interrupted", "passed"],
+        )
+        self.assertFalse(self.g["votes"])
+
+    def test_no_unbounded_restart(self):
+        with patch("ayllu_core.coordination.scoped.verify", side_effect=SystemExit):
+            for _ in range(2):
+                with self.assertRaises(SystemExit):
+                    self.execute()
+                self.g["items"]["C2"]["work"]["expires"] = 0
+            self.assertEqual(self.execute(), "idle")

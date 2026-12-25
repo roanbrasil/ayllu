@@ -175,6 +175,10 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                 name: held(store.path.with_suffix("." + name))
                 for name in ("guardian", "watch", "monitor")
             }
+            from ayllu_core.coordination.supervisor import snapshot as supervision
+
+            if held(store.path.with_suffix(".recovery")):
+                services.update(guardian=True, watch=True)
             agents = {}
             from ayllu_core.coordination.assignments import responsibilities
             from ayllu_core.coordination.providers import COOLDOWNS, locked_out
@@ -235,6 +239,7 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                 },
                 "online": cache["online"],
                 "services": services,
+                "supervisor": supervision(store.path, now, g),
                 "error": bool(g.get("coordination_error")),
                 "agents": agents,
                 "channels": c.get("channels", {}),
@@ -268,7 +273,11 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                     429, "Wait one minute before repeating this request."
                 )
             if payload.action == "start":
-                if payload.agent or held(store.path.with_suffix(".watch")):
+                if (
+                    payload.agent
+                    or held(store.path.with_suffix(".watch"))
+                    or held(store.path.with_suffix(".recovery"))
+                ):
                     raise HTTPException(
                         409, "Monitor already running or invalid target."
                     )

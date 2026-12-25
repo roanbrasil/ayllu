@@ -151,15 +151,25 @@ def main():
     services = {
         k: held(path.with_suffix("." + k)) for k in ("guardian", "watch", "monitor")
     }
+    from ayllu_core.coordination.supervisor import snapshot
+
+    health = read(path.with_suffix(".health"))
+    if held(path.with_suffix(".recovery")):
+        services.update(guardian=True, watch=True)
+        services.pop("monitor", None)
+        health = {"checked": g.get("coordination", {}).get("checked", 0)}
     print(
         json.dumps(
-            report(
-                g,
-                read(path.with_suffix(".health")),
-                read(path.with_suffix(".pulse")),
-                services,
-                now,
-            ),
+            {
+                **report(
+                    g,
+                    health,
+                    read(path.with_suffix(".pulse")),
+                    services,
+                    now,
+                ),
+                "supervisor": snapshot(path, now, g),
+            },
             indent=2,
         )
     )

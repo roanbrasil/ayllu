@@ -7,8 +7,12 @@ After=ayllu-spark.service
 WorkingDirectory=%h/ayllu
 Environment=OLLAMA_HOST=http://127.0.0.1:21434
 ExecStart=%h/ayllu/ayllu local-juror --thread %i --model qwen3:30b-a3b --participate
+WatchdogSec=240
+NotifyAccess=main
+TimeoutStopSec=25
 Restart=on-failure
 RestartSec=30
+RestartPreventExitStatus=73
 UMask=0077
 
 [Install]

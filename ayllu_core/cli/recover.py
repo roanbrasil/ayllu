@@ -13,9 +13,15 @@ from pathlib import Path
 import httpx
 
 from ayllu_core.cli.doctor import held
+from ayllu_core.coordination.client_recovery import (
+    inspect_clients,
+    launch_clients,
+    recover_clients,
+)
 from ayllu_core.coordination.goals import Goals, view
 from ayllu_core.coordination.mission_recovery import ActiveWork, prepare, validate
 from ayllu_core.coordination.pulse import coordinate
+from ayllu_core.coordination.supervisor import ValidationSupervisor
 from ayllu_core.runtime.team import Team
 
 
@@ -25,7 +31,11 @@ def stop(child):
         try:
             child.wait(15)
         except subprocess.TimeoutExpired:
-            child.kill()
+            # A supervised loop owns a new session, including its check subprocesses.
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             child.wait()
 
 
@@ -69,7 +79,7 @@ def run(args, store, parser):
         contracts = load_contracts(args.progress_plan, source, Path(g["project"]))
     scope = None
     if getattr(args, "assignment_plan", None):
-        from ayllu_core.coordination.scoped import execute_one, load_scope
+        from ayllu_core.coordination.scoped import execute_one, interrupted, load_scope
 
         scope = load_scope(args.assignment_plan, source, g["project"])
 
@@ -82,6 +92,9 @@ def run(args, store, parser):
         team = Team("kafka", args.room, "langchain")
         child = None
         active = None
+        supervisor = ValidationSupervisor(store, plan)
+        units = getattr(args, "supervised_units", ())
+        next_inspection = 0
         executor = ThreadPoolExecutor(max_workers=1)
         future = None
         progress_turn = True
@@ -94,6 +107,18 @@ def run(args, store, parser):
                 with store.transaction() as g:
                     if view(g)["status"] == "production_ready":
                         return
+                if units and time.monotonic() >= next_inspection:
+                    inspected = list(inspect_clients(units))
+                    with store.transaction() as current:
+                        starts = (
+                            recover_clients(current, inspected)
+                            if current["live"]
+                            and view(current)["status"] != "production_ready"
+                            else []
+                        )
+                    launch_clients(store, starts)
+                    next_inspection = time.monotonic() + 60
+                waiting_for_work = False
                 try:
                     checkout, path, operations = prepare(
                         store, args.branch, args.operations_plan
@@ -102,12 +127,36 @@ def run(args, store, parser):
                     if args.once:
                         raise
                     print("Recovery waiting for active work", flush=True)
-                    coordinate(store, team)
-                    time.sleep(30)
-                    continue
-                if active != checkout or not child or child.poll() is not None:
+                    if active is None:
+                        coordinate(store, team)
+                        time.sleep(30)
+                        continue
+                    checkout = active
+                    waiting_for_work = True
+                if active != checkout:
                     stop(child)
+                    child = None
                     active = checkout
+                    supervisor.select(checkout)
+                if child is not None:
+                    reason = supervisor.failure(child)
+                    if reason:
+                        stop(child)
+                        child = None
+                        supervisor.failed(reason)
+                        print("Validation restart scheduled", reason, flush=True)
+                if child is None:
+                    if (
+                        held(supervisor.path.with_name("lock"))
+                        or not supervisor.ready()
+                    ):
+                        if args.once:
+                            raise SystemExit(
+                                "Validation already owned or in restart backoff"
+                            )
+                        coordinate(store, team)
+                        time.sleep(30)
+                        continue
                     child = subprocess.Popen(
                         [
                             sys.executable,
@@ -125,10 +174,16 @@ def run(args, store, parser):
                             "--supervised",
                             "--interval",
                             "5",
-                        ]
+                        ],
+                        start_new_session=True,
                     )
+                    supervisor.started(child.pid)
                     print("Selected", operations["base"], checkout, flush=True)
-                    deadline = time.monotonic() + 1800
+                    deadline = time.monotonic() + max(1800, supervisor.limit + 60)
+                if waiting_for_work:
+                    coordinate(store, team)
+                    time.sleep(30)
+                    continue
                 try:
                     result = validate(store, team, checkout, path, operations)
                     if future and future.done():
@@ -143,6 +198,13 @@ def run(args, store, parser):
                         ) as exc:
                             print("Executor error", type(exc).__name__, flush=True)
                         future = None
+                    if scope and future is None and result == "review_requested":
+                        with store.transaction() as current:
+                            if any(
+                                interrupted(current, key, spec, time.time())
+                                for key, spec in scope["items"].items()
+                            ):
+                                progress_turn = False
                     if (
                         contracts
                         and result == "review_requested"
