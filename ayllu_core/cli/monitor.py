@@ -17,6 +17,7 @@ from ayllu_core.coordination.budget import status as budget_status
 from ayllu_core.coordination.goals import REVIEWERS, view
 from ayllu_core.coordination.next_steps import next_steps
 from ayllu_core.coordination.pulse import TTL, ingest
+from ayllu_core.coordination.token_dashboard import report as token_report
 from ayllu_core.runtime.team import ROOT
 
 
@@ -229,6 +230,7 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                 "room": store.room,
                 "assistance": list(g.get("assistance", {}).values()),
                 "budget": budget_status(g),
+                "token_report": token_report(g),
                 "candidate_issue": view(g)["candidate_issue"],
                 "development_commit": g.get("development_commit"),
                 "commit": g.get("commit", ""),

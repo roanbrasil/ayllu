@@ -433,3 +433,29 @@ The details fingerprint signals changes including evidence and votes. Fetch
 goal_status for the actual records before deciding, claiming or voting.
 A delta is a current snapshot difference and cannot reconstruct intermediate
 events. An unchanged poll grants no approval and does not renew a lease.
+
+## Inspect managed token usage
+
+Open **Monitor → Token intelligence** on a mission with a configured token
+budget. The same settled total appears by agent, requested model and item.
+Do not add those columns together. A fallback can execute a different model
+from the one reserved. Pending reservations remain separate from spending.
+
+Guardian review calls and single-item planning calls carry the task ID.
+For an external MCP turn, use
+`reserve_tokens(thread="pilot", model="my-model", item="C2")` and settle
+the returned reservation with measured counts via `report_tokens`. Only
+start on a reserved response. Omit item for shared turns. Earlier records,
+multi-item calls and untagged work stay in Shared / unattributed.
+
+Review retries are a subset of spending worth inspecting. They can be
+necessary after incomplete evidence. Unconfirmed reservations indicate
+missing measurements. Estimated plan reuse savings never credit the budget.
+
+With three or more completed peer items with positive attributed usage, the
+monitor estimates additional work using their mean tokens per item. It
+subtracts each open item's recorded usage from that mean, floored at zero,
+and compares the sum to the available balance after reservations. Pending
+work can make this comparison conservative. Task sizes can differ, and future
+shared calls, maintainer actions and final votes are outside the estimate.
+This indicator cannot authorize a model call or change a mission budget.

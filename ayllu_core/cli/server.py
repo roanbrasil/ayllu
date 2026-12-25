@@ -147,12 +147,12 @@ def coordinate(
 
 
 @server.tool()
-def reserve_tokens(thread: str, model: str) -> dict[str, Any]:
-    """Request one budgeted external turn. Start only on reserved. Reconcile pending turns first."""
+def reserve_tokens(thread: str, model: str, item: str = "") -> dict[str, Any]:
+    """Request one budgeted external turn. Supply the mission item ID for single-task work. Start only on reserved. Reconcile pending turns first."""
     from ayllu_core.coordination.budget import client_reserve
 
     with mission(thread).transaction() as g:
-        return client_reserve(g, args.agent, model)
+        return client_reserve(g, args.agent, model, item)
 
 
 @server.tool()
