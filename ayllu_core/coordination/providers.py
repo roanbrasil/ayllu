@@ -2,7 +2,9 @@
 
 from .goals import REVIEWERS, log
 
+TRANSIENT = {"ReconnectTimeout", "ProviderUnavailable", "QuotaExhausted", "RateLimited"}
 COOLDOWNS = {
+    "ReconnectTimeout": 120,
     "QuotaExhausted": 3600,
     "RateLimited": 300,
     "ProviderUnavailable": 120,
@@ -17,6 +19,26 @@ def locked_out(g, role, now):
     return entry.get("error") if entry.get("until", 0) > now else None
 
 
+def recovery_block(g, role, now):
+    """Expired transient errors allow a bounded probe, never inferred success."""
+    from ayllu_core.runtime.workers import paused
+
+    if paused(role):
+        return "paused"
+    active = locked_out(g, role, now)
+    if active:
+        return active
+    error = g.get("errors", {}).get(role)
+    access = g.get("client_access", {}).get(role, {})
+    if (
+        error in TRANSIENT
+        and access.get("error") == error
+        and 0 < access.get("until", 0) <= now
+    ):
+        return None
+    return error
+
+
 def failed(g, role, reason, now):
     if reason not in COOLDOWNS or locked_out(g, role, now):
         return
@@ -24,7 +46,7 @@ def failed(g, role, reason, now):
     old = table.get(role, {})
     failures = old.get("failures", 0) + 1 if old.get("error") == reason else 1
     delay = COOLDOWNS[reason]
-    if reason in ("QuotaExhausted", "RateLimited", "ProviderUnavailable"):
+    if reason in TRANSIENT:
         delay = min(86400, delay * 2 ** min(failures - 1, 10))
     table[role] = {
         "error": reason,

@@ -93,6 +93,9 @@ def classify_failure(agent, diagnostic):
             ProviderUnavailable,
             (
                 "service unavailable",
+                "model unavailable",
+                "model is temporarily unavailable",
+                "model_not_found",
                 "temporarily unavailable",
                 "overloaded_error",
                 "connection refused",
