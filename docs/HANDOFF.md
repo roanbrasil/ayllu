@@ -459,3 +459,27 @@ and compares the sum to the available balance after reservations. Pending
 work can make this comparison conservative. Task sizes can differ, and future
 shared calls, maintainer actions and final votes are outside the estimate.
 This indicator cannot authorize a model call or change a mission budget.
+
+## Guardian cost control
+
+Set `AYLLU_COST_CONTROL=1` in the Guardian environment for a mission with a
+configured token budget. Enable `AYLLU_ADAPTIVE_ROUTING=1` and configure
+AYLLU_QWEN_SMALL to prefer the smaller installed local planner under pressure.
+Unset AYLLU_COST_CONTROL to restore the previous policy on subsequent cycles.
+
+| Mode | Trigger | Guardian behavior |
+| --- | --- | --- |
+| Normal | Funded without pressure | Use trusted task-to-check mappings directly. Skip model selection for one recipient or one operation. |
+| Conserve | Budget warning, denied reservation or projected shortfall | Order reminders and checks deterministically, defer optional format repairs, avoid advanced review escalation and send missing evidence requests directly to owners. |
+| Protect | Less than two base reservations left | Also defer unmapped coverage planning. Reconsider deferred plans when funding recovers. |
+
+Each mode includes the preceding rules. The existing admission check still
+applies to every managed model call. Required reviews can wait for funding.
+These rules neither reserve capacity for final votes nor change the jury.
+The ordered checks still execute. No planner output is proof of completion.
+
+Monitor → Token intelligence shows the last recorded mode, cumulative skipped
+decisions and last reason. These counts describe routing decisions and do not
+estimate tokens saved. A gap notice is deduplicated for the same owner, run,
+task and evidence. A manual budget increase can restore optional work on the
+next cycle. External interactive sessions retain their own spending policies.

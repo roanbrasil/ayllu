@@ -15,7 +15,7 @@ from ayllu_core.coordination.goals import REVIEWERS, digest, log
 from ayllu_core.runtime.team import MODEL, POLICY
 from ayllu_core.runtime.workers import AGY_MODEL, invoke, paused
 
-from . import plan_cache
+from . import cost_control, plan_cache
 from .intelligence import learning, quality
 from .providers import COOLDOWNS, failed, locked_out, recovered, redirect
 from .routing import local_host, planner, review_tier
@@ -301,7 +301,11 @@ def plan_queue(store, team, plan, contracts=None):
         }
         run = g["manifest"]["run"]
         history = list(g.get("planner_history", []))
-        pressure = budget_status(g)["state"] == "warning"
+        mode = cost_control.strategy(g)
+        pressure = budget_status(g)["state"] == "warning" or mode in (
+            "protect",
+            "conserve",
+        )
         permission = plan_cache.permission()
         contexts = {
             k: digest(
@@ -314,7 +318,7 @@ def plan_queue(store, team, plan, contracts=None):
                     (contracts or {}).get("items", {}).get(k),
                 ]
             )
-            if permission
+            if permission or mode != "off"
             else None
             for k in items
         }
@@ -324,8 +328,39 @@ def plan_queue(store, team, plan, contracts=None):
             for k, v in items.items()
             if cache.get(k, {}).get("key") != digest([run, v])
             or cache[k].get("context") != contexts[k]
+            or (cache[k].get("source") == "deferred" and mode != "protect")
             or cache[k].get("retry", time.time() + 1) <= time.time()
         }
+        if missing and mode != "off":
+            for key, text in list(missing.items()):
+                rule = (contracts or {}).get("items", {}).get(key, {})
+                if (
+                    contracts
+                    and g.get("progress_plan") == digest(contracts)
+                    and rule.get("task") == digest(text)
+                    and rule.get("tests")
+                    and rule.get("checks")
+                    and set(rule["checks"]) <= plan["jobs"].keys()
+                ):
+                    cache[key] = {
+                        "key": digest([run, text]),
+                        "checks": rule["checks"],
+                        "source": "contract",
+                        "context": contexts[key],
+                    }
+                    del missing[key]
+            if not missing:
+                cost_control.record(g, mode, "contract coverage")
+            elif mode == "protect":
+                cost_control.record(g, mode, "optional planning")
+                for key, text in missing.items():
+                    cache[key] = {
+                        "key": digest([run, text]),
+                        "checks": [],
+                        "source": "deferred",
+                        "context": contexts[key],
+                    }
+                return
     if not missing:
         return
     names = list(plan["jobs"])
@@ -451,6 +486,7 @@ def cycle(store, team, plan, contracts):
     if contracts["base"] != plan["base"] or contracts["plan"] != digest(plan):
         return "scope_changed"
     with store.transaction() as g:
+        cost_control.record(g, cost_control.strategy(g))
         if not funded(g):
             return "budget_required"
         g["progress_plan"] = digest(contracts)
@@ -464,6 +500,11 @@ def cycle(store, team, plan, contracts):
             return "budget_required"
         tests = collect(store, g, plan)
         run = g["manifest"]["run"]
+        mode = cost_control.strategy(g)
+        conserve = mode in ("protect", "conserve")
+        for_review = budget_status(g)
+        if conserve:
+            for_review["state"] = "warning"
         work = []
         for k, item in candidates(g).items():
             row = g["progress"][k]
@@ -490,6 +531,25 @@ def cycle(store, team, plan, contracts):
             )
             if not verified:
                 if not job and row["attempts"] < 2 and row.get("retry", 0) <= now:
+                    if conserve:
+                        signal = digest(
+                            [run, item["owner"], item["text"], contract, selected]
+                        )
+                        if row.get("cost_notice") != signal:
+                            row.update(
+                                cost_notice=signal,
+                                action="Owner must supply missing evidence",
+                            )
+                            log(
+                                g,
+                                "chair",
+                                "coverage_gap",
+                                k,
+                                "Provide missing evidence. Optional model planning deferred.",
+                            )
+                            g["pending"][-1].update(target=item["owner"], item=k)
+                            cost_control.record(g, mode, "gap handoff")
+                        continue
                     work.append((row["attempts"] + 3, k, item["owner"], selected))
                 elif not row.get("action"):
                     row["action"] = "Need evidence for remaining scope"
@@ -544,8 +604,10 @@ def cycle(store, team, plan, contracts):
                 redirect(g, key, role, now)
                 continue
             tier, reason = review_tier(
-                g["items"][key]["text"], attempt % 3, attempt >= 3, budget_status(g)
+                g["items"][key]["text"], attempt % 3, attempt >= 3, for_review
             )
+            if conserve and tier == "advanced":
+                tier, reason = "standard", "protected review budget"
             model = POLICY[role][tier]
             if role == "gemini" and os.getenv("AYLLU_GOOGLE_CLI") == "agy":
                 model = AGY_MODEL
