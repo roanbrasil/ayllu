@@ -140,6 +140,11 @@ function draw(d){
  const labels={validation_blocked:'Validation blocked',work_pending:'Evidence pending',ready_for_review:'Ready for review',ready_for_approval:'Ready for approval',production_ready:'Production ready'}
  const list=$('workProgress')
  list.replaceChildren()
+ if(p.plan_reuse){
+ const line=document.createElement('p')
+ line.textContent='Reused plans: '+p.plan_reuse.hits+' · Estimated planner tokens avoided: '+p.plan_reuse.estimated_tokens
+ list.append(line)
+ }
  if(p.planner){
  const m=p.planner
  const line=document.createElement('p')

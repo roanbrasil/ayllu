@@ -375,3 +375,34 @@ Two consecutive failures pause that model for five minutes across both
 classes. A budget warning bypasses sampling and ranking. Inventory checks,
 token reservations and the existing retry limits still apply. No additional
 model calls are scheduled for learning.
+
+## Reuse equivalent coverage plans
+
+For a trusted Guardian environment with adaptive routing and a private progress
+plan, configure a permission scope that identifies the effective access policy.
+
+```sh
+export AYLLU_ADAPTIVE_ROUTING=1
+export AYLLU_SEMANTIC_PLANS=1
+export AYLLU_PERMISSION_SCOPE=chaski-readonly-v1
+```
+
+Change the scope whenever grants or tenant boundaries change. The Guardian
+does not discover permissions automatically. Unset AYLLU_SEMANTIC_PLANS to
+disable reuse. A missing scope or model digest disables cross-request hits.
+
+Equivalence here means identical acceptance contracts. For example, “check
+recovery” and “verify restart behavior” can reuse a mapping if each description
+has its own trusted task digest and both require the same checks and named
+tests. Text similarity alone grants nothing. Each new batch must match the
+prior batch's owners, checks and tests, project, mission, commit, check plan,
+permission scope, complexity class and planner model version. Every item must
+be peer-eligible. A response with missing or extra checks cannot seed the cache.
+
+The mission retains up to 64 fingerprints with timestamps and token counts.
+They expire for lookup after one hour. Existing in-run coverage is separate.
+A hit reconstructs check names from the current contract. No test results,
+review decisions or votes are reused. Actual execution and evidence checks
+remain required. The monitor and plan_reuse report batch hits and estimated
+tokens avoided based on the original planner call. These estimates never
+credit the token budget or add model performance samples.
