@@ -1,3 +1,4 @@
+import json
 import time
 import unittest
 from unittest.mock import patch
@@ -131,6 +132,10 @@ class Progress(unittest.TestCase):
         )
         self.assertEqual(self.tick(), "gap")
         self.assertEqual(invoke.call_args.args[:2], ("agy", AGY_MODEL))
+        prompt = invoke.call_args.args[2]
+        data, _ = json.JSONDecoder().raw_decode(prompt[prompt.index("{") :])
+        self.assertEqual((data["commit"], data["result"]), (self.g["commit"], "passed"))
+        self.assertTrue(data["tests_by_check"])
         self.assertNotIn("resolution", self.g["items"]["C2"])
 
     @patch("ayllu_core.coordination.progress.review")
