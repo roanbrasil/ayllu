@@ -2,9 +2,12 @@
 
 import os
 import re
+import time
 from urllib.parse import urlsplit
 
 import httpx
+
+from .intelligence import select
 
 
 def enabled():
@@ -53,7 +56,7 @@ def local_host():
     return host
 
 
-def planner(default, items, pressure):
+def planner(default, items, pressure, history=None, decision=None):
     if not enabled():
         return default
     small = os.getenv("AYLLU_QWEN_SMALL", default)
@@ -73,15 +76,22 @@ def planner(default, items, pressure):
     if not isinstance(rows, list):
         raise TypeError("Missing model inventory")
     installed = {
-        r["name"]
+        r["name"]: str(r.get("digest", ""))[:128]
         for r in rows
         if isinstance(r, dict) and isinstance(r.get("name"), str)
     }
-    for model in candidates:
-        if (
-            model.startswith("qwen")
-            and model in installed
-            and not model.endswith("-cloud")
-        ):
-            return model
-    raise ValueError("No eligible Qwen model")
+    eligible = {
+        m: installed[m]
+        for m in candidates
+        if m.startswith("qwen") and m in installed and not m.endswith("-cloud")
+    }
+    if not eligible:
+        raise ValueError("No eligible Qwen model")
+    if decision is None:
+        return next(iter(eligible))
+    kind = "complex" if demanding else "routine"
+    model, reason, stats = select(eligible, history or [], kind, time.time(), pressure)
+    decision.update(
+        model=model, version=eligible[model], kind=kind, reason=reason, stats=stats
+    )
+    return model
