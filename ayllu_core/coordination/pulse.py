@@ -441,18 +441,24 @@ def coordinate_once(store, team, choose):
     pending = monitored_requests(g, state, time.time())
     if not pending:
         return
-    try:
-        from ayllu_core.coordination.budget import admission
+    from .cost_control import deterministic
 
-        with admission(store, "local", MODEL, "triage") as usage:
-            decision, inputs, outputs = choose(g, pending)
-            usage.append((inputs, outputs))
-    except (ValueError, KeyError, TypeError, httpx.HTTPError):
+    if deterministic(store, "triage", len(pending)):
         decision = {"first": next(iter(pending)), "focus": "handoff"}
         sender = "chair"
     else:
-        sender = "local"
-        team.record("local", MODEL, inputs, outputs, store.thread, "triage")
+        try:
+            from ayllu_core.coordination.budget import admission
+
+            with admission(store, "local", MODEL, "triage") as usage:
+                decision, inputs, outputs = choose(g, pending)
+                usage.append((inputs, outputs))
+        except (ValueError, KeyError, TypeError, httpx.HTTPError):
+            decision = {"first": next(iter(pending)), "focus": "handoff"}
+            sender = "chair"
+        else:
+            sender = "local"
+            team.record("local", MODEL, inputs, outputs, store.thread, "triage")
     state["decision"] = {**decision, "sender": sender, "at": time.time()}
     save()
     with store.transaction() as fresh:

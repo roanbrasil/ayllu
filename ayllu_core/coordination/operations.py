@@ -205,6 +205,11 @@ def run(store, team, repo, plan, select=choose):
                 g["operations"] = report.copy()
 
     def pick(names, default):
+        from .cost_control import deterministic
+
+        if deterministic(store, "operations", len(names)):
+            report["decisions"].append({"action": default, "source": "cost control"})
+            return default
         try:
             from ayllu_core.coordination.budget import admission
 

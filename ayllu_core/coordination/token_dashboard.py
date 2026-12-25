@@ -25,6 +25,7 @@ def report(g):
         average = sum(samples) / len(samples)
         forecast = round(sum(max(0, average - tasks.get(k, 0)) for k in peers - closed))
     return {
+        "controller": g.get("cost_control"),
         "agents": agents,
         "models": models,
         "tasks": dict(tasks),
