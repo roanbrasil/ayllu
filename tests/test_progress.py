@@ -47,6 +47,22 @@ class Progress(unittest.TestCase):
     def tick(self):
         return cycle(self.store, None, self.plan, self.scope)
 
+    @patch.dict("os.environ", {"AYLLU_ADAPTIVE_ROUTING": "1"})
+    @patch("ayllu_core.coordination.progress.planner", return_value="qwen:small")
+    @patch("ayllu_core.coordination.progress.review")
+    def test_adaptive_planning_does_not_approve(self, review, planner):
+        from ayllu_core.runtime.team import POLICY
+
+        self.file.write_text("no proof")
+        review.return_value = {"verdict": "accept", "reason": "looks fine"}
+        self.assertEqual(self.tick(), "planned")
+        self.assertEqual(self.g["coverage"]["C2"]["source"], "qwen:small")
+        row = timeline(self.g, time.time())["C2"]
+        self.assertEqual(row["routing"], "coverage planning")
+        self.assertEqual(row["model"], POLICY[row["owner"]]["routine"])
+        self.assertNotIn("resolution", self.g["items"]["C2"])
+        self.assertFalse(self.g["votes"])
+
     @patch("ayllu_core.coordination.progress.review")
     def test_verified_only(self, review):
         review.return_value = {
