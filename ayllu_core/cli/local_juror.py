@@ -13,7 +13,8 @@ from mcp.client.stdio import stdio_client
 
 from ayllu_core.cli.qwen import tool
 from ayllu_core.collaboration.listener import valid_thread
-from ayllu_core.coordination.goals import validate_juror_model
+from ayllu_core.coordination.goals import Goals, validate_juror_model
+from ayllu_core.coordination.supervisor import exclusive_juror, juror_tick
 from ayllu_core.runtime.team import ROOT
 
 
@@ -135,6 +136,8 @@ async def run(args):
         await client.initialize()
         while True:
             state = await asyncio.wait_for(tick(client, http, args), timeout=160)
+            if args.participate:
+                juror_tick(Goals(args.room, args.thread).path, state, args.model)
             print(
                 json.dumps(
                     {"thread": args.thread, "model": args.model, "state": state}
@@ -172,7 +175,11 @@ def main():
         or url.fragment
     ):
         p.error("Use a loopback Ollama endpoint or SSH tunnel")
-    asyncio.run(run(args))
+    if args.participate:
+        with exclusive_juror(Goals(args.room, args.thread).path):
+            asyncio.run(run(args))
+    else:
+        asyncio.run(run(args))
 
 
 if __name__ == "__main__":

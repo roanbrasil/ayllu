@@ -92,15 +92,41 @@ def verify(repo, base, job, log):
         return result
 
 
+def interrupted(g, key, spec, now):
+    """An expired, ticket-matched Guardian check gets one new isolated attempt."""
+    run = (g.get("manifest") or {}).get("run")
+    original = digest([run, key, spec])
+    record = g.get("executions", {}).get(original, {})
+    work = g["items"].get(key, {}).get("work", {})
+    return bool(
+        run
+        and record.get("executor") == "guardian"
+        and record.get("status") == "running"
+        and record.get("ticket")
+        and record["ticket"] == work.get("ticket")
+        and work.get("status") == "working"
+        and work.get("agent") == "local"
+        and work.get("revision") == g["revision"]
+        and work.get("expires", now + 1) <= now
+        and not work.get("checkpoints")
+    )
+
+
 def execute_one(store, scope, plan):
     if scope["base"] != plan["base"] or scope["plan"] != digest(plan):
         return "scope_changed"
     with store.transaction() as g:
         for key, spec in scope["items"].items():
-            if not eligible(g, key, spec, plan) or g["items"][key].get("work"):
+            if not eligible(g, key, spec, plan):
                 continue
             run = g["manifest"]["run"]
             attempt = digest([run, key, spec])
+            resume = interrupted(g, key, spec, time.time())
+            if resume:
+                previous = attempt
+                attempt = digest([previous, "resume"])
+            elif g["items"][key].get("work"):
+                continue
             if attempt in g.get("executions", {}):
                 continue
             revision = g["revision"]
@@ -111,7 +137,12 @@ def execute_one(store, scope, plan):
                 )["ticket"]
             except ValueError:
                 return "busy"
+            if resume:
+                g["executions"][previous].update(
+                    status="interrupted", replacement=attempt
+                )
             g.setdefault("executions", {})[attempt] = {
+                "ticket": ticket,
                 "status": "running",
                 "item": key,
                 "run": run,
@@ -166,5 +197,6 @@ def execute_one(store, scope, plan):
                     ticket,
                     f"Guardian check {name}: {result}",
                 )
-        g["executions"][attempt]["status"] = result
+        if g["executions"][attempt]["status"] == "running":
+            g["executions"][attempt]["status"] = result
     return result

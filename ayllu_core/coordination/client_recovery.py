@@ -7,6 +7,9 @@ import time
 
 from ayllu_core.coordination.goals import REVIEWERS
 from ayllu_core.coordination.pulse import TTL
+from ayllu_core.runtime.workers import paused
+
+from .providers import locked_out
 
 
 def mapping(value):
@@ -56,6 +59,10 @@ def recover_clients(g, units, now=None):
         data = g.setdefault("client_recovery", {}).setdefault(role, {})
         peer = g.get("coordination", {}).get("peers", {}).get(role, {})
         at = peer.get("at", 0)
+
+        if paused(role) or locked_out(g, role, now):
+            data["status"] = "provider_paused"
+            continue
         if role in g["errors"]:
             data["status"] = "reviewer_error"
             continue

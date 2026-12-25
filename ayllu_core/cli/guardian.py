@@ -87,7 +87,6 @@ def main():
         if any(
             (
                 args.candidate_repo,
-                args.recover_unit,
                 args.reconnect_client,
                 args.reroute_overdue,
                 args.auto_review,
@@ -132,6 +131,7 @@ def main():
     if args.follow_branch:
         from ayllu_core.cli.recover import run
 
+        args.supervised_units = units if args.recover_unit else []
         args.branch = args.follow_branch
         args.once = False
         return run(args, store, parser)

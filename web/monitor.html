@@ -105,12 +105,14 @@ function inspect(){
  if(coord){
  if(data.triage?.first){field('Last decision',data.triage.sender==='local'?'Qwen':'Fallback coordinator');field('Priority',names[data.triage.first]+' · '+data.triage.focus);field('Decided at',fmt(data.triage.at))}
  field('Last poll',fmt(data.checked));field('Watcher',data.services.watch?'Running':'Stopped');field('Reviewer monitor',data.services.monitor?'Running':'Stopped')
+ const health=data.supervisor;if(health){field("Local juror",health.local_juror.health+" · "+(health.local_juror.state||"no signal"));field("Validation worker",health.validation.state||"not supervised");if(health.validation.state==="backoff")field("Retry after "+health.validation.reason,fmt(health.validation.retry_at))}
  if(data.plan){field('Next step',data.plan.next);field('Candidate',data.plan.candidate?.slice(0,12)||'Unknown');field('Operations',data.plan.tested?.slice(0,12)||'Unknown');for(const msg of data.plan.warnings)field('Check',msg)}
  for(const [pair,last] of Object.entries(data.channels||{})) field(pair,'#'+last.cursor+' · '+last.sender)
  for(const [id,q] of Object.entries(data.questions||{}).slice(-5)) field('Question #'+id,'Waiting for '+q.waiting.join(', '))
  $('hint').textContent='The watcher checks presence every minute. A running watcher does not guarantee model availability.'
  }else{
  field('Last signal',fmt(a.at));field('Last agent report',fmt(a.reported||a.at));field('Expires',a.at?fmt(a.at+data.ttl):'—');field('Expected finish',a.due&&a.due<now?'Overdue · '+fmt(a.due):fmt(a.due));field('Waiting for',a.target?a.target.split(',').map(t=>names[t]).join(', '):'—');field('Pending request',a.pending?'#'+a.pending:'—')
+ for(const [key,job] of Object.entries(data.supervisor?.assignments||{})) if(job.owner===role) field(key+' · '+({stalled:'Stalled',checkpoint_due:'Checkpoint due',working:'Working'})[job.state],Math.floor(job.age_s/60)+' min since '+(job.proof?'last evidence':'claim · no evidence yet'))
  if(a.review_error) field('Automated review',({PolicyBlocked:'Blocked by local permissions',AuthenticationRequired:'Login required',FileNotFoundError:'Client missing',QuotaExhausted:'Provider quota exhausted',RateLimited:'Too many requests',ProviderUnavailable:'Provider unavailable'})[a.review_error])
  if(a.retry_after_s>0) field('Next eligible attempt', 'In '+Math.ceil(a.retry_after_s/60)+' min')
  if(a.recovery) field('Recovery',({review_received:'Recovery review received. Check the worker status separately.',read_only_startup:'Client startup failed on a read-only filesystem.',permission_or_auth:'Check client login and MCP access.',mcp_connected_resume_worker:'MCP reachable. Resume the work session.',manual_intervention:'No response. Check client login.',signal_received:'Worker checked in',expired:'Previous signal expired'})[a.recovery]||a.recovery.replaceAll('_',' '))

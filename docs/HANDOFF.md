@@ -299,3 +299,28 @@ Repeated quota, rate or availability failures double the wait up to 24 hours. Th
 With managed progress enabled, a failed planning call can hand off unclaimed work. A single unacknowledged review assigned by the scheduler can move to an eligible peer. The transfer keeps the original evidence and ticket. Automatic selection excludes the owner, finding author, executor, previously attempted reviewers and unavailable peers. The replacement acts under its own identity on a subsequent cycle. Explicitly named reviewers, dual reviews and accepted work remain protected. When no replacement is available the item waits under the existing call cap. A successful heartbeat alone does not restore access.
 
 Check Mission Control or `./ayllu doctor --thread chaski-lab` for the error category and retry delay. Restore login or permissions for access errors. A provider cooldown can inform an armed jury policy. It does not authorize a vote, waive private sign-off or change the final panel by itself.
+
+## Agent supervision
+
+Use `./ayllu doctor --thread chaski-lab` or open `/monitor` to inspect the
+validator, local juror and active assignments. A heartbeat confirms connectivity.
+The assignment clock starts at claim and advances on verified checkpoints.
+Check the last proof age before reassigning a stalled task.
+
+When following a branch, add `--follow-branch main --watch-qwen` to the
+Guardian configuration and optionally specify an existing approved user unit
+with `--recover-unit codex=ayllu-lab-codex.service`. Recovery targets only
+configured services after transient failures. A missing heartbeat alone does
+not launch an interactive CLI. Resolve missing units, authentication and policy
+blocks separately. Paused providers stay paused.
+
+A validator that stops completing polls gets the sum of the trusted check
+timeouts (180 seconds per unspecified timeout) plus 300 seconds. Repeated
+failures delay restarts from 30 seconds up to 15 minutes. After interruption,
+only matching expired local verification tickets without checkpoints are
+eligible for a single retry. Inspect remaining blocked tickets manually.
+
+To supervise a participating local juror, install or update the user service
+from `examples/spark/ayllu-local-juror@.service` and reload the user manager.
+Its 240-second watchdog receives a signal after a completed MCP cycle.
+A second participant for the same mission exits with code 73 without restarting.
