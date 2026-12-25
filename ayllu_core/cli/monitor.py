@@ -16,6 +16,7 @@ from ayllu_core.cli.doctor import held
 from ayllu_core.coordination.budget import status as budget_status
 from ayllu_core.coordination.goals import REVIEWERS, view
 from ayllu_core.coordination.next_steps import next_steps
+from ayllu_core.coordination.providers import recovery_block
 from ayllu_core.coordination.pulse import TTL, ingest
 from ayllu_core.coordination.token_dashboard import report as token_report
 from ayllu_core.runtime.team import ROOT
@@ -329,7 +330,7 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                     state = current.get("coordination", {})
                     launch = reserve(current, payload.agent, now, manual=True)
                     cursor = state.get("cursor", 0)
-                    error = current["errors"].get(payload.agent)
+                    error = recovery_block(current, payload.agent, now)
                     expired = (
                         now - state.get("peers", {}).get(payload.agent, {}).get("at", 0)
                         >= TTL
@@ -342,7 +343,14 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                     ).start()
                     msg = "Checking MCP. Resume the worker separately to restore its heartbeat."
                 elif error:
-                    msg = "Client blocked. Check login and tool permissions."
+                    msg = {
+                        "paused": "Client paused by operator.",
+                        "QuotaExhausted": "Provider quota exhausted. Wait for the cooldown.",
+                        "RateLimited": "Rate limited. Wait for the cooldown.",
+                        "ReconnectTimeout": "Client timed out. Wait for the cooldown.",
+                        "ProviderUnavailable": "Provider or model unavailable. Wait for the cooldown.",
+                        "FileNotFoundError": "Client missing. Check the Guardian PATH.",
+                    }.get(error, "Client blocked. Check login and tool permissions.")
                 elif expired:
                     msg = "No new client launched. Check watcher freshness and the last recovery attempt."
                 else:

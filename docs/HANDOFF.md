@@ -483,3 +483,30 @@ decisions and last reason. These counts describe routing decisions and do not
 estimate tokens saved. A gap notice is deduplicated for the same owner, run,
 task and evidence. A manual budget increase can restore optional work on the
 next cycle. External interactive sessions retain their own spending policies.
+
+## Recover an unavailable MCP client
+
+Use the existing Guardian reconnect allowlist in the kafka-demo room. The
+client check-in remains a bounded read-only review. It cannot claim work,
+vote, change the jury or renew another session's heartbeat.
+
+| Signal | Recovery behavior |
+| --- | --- |
+| MCP check-in timeout or unavailable provider/model | Wait at least 120 seconds before a provider retry. |
+| Rate limit | Wait at least 300 seconds. |
+| Exhausted quota | Wait at least one hour. Actual provider resets may take longer. |
+| Missing executable, rejected permissions or failed authentication | Restore the affected client environment. The same signal does not automatically trigger another login attempt. |
+| Operator pause | Both automatic and manual MCP launches stay blocked until the pause is removed. |
+
+Transient provider delays double on consecutive failures up to 24 hours.
+The independent reconnect limit remains three automatic attempts per stale
+signal. Both timers must allow the attempt. An expired transient error can
+permit a probe even when the old error still appears in the mission. A
+configured failed user service still needs a fresh heartbeat to rearm.
+
+Mission Control shows the error class and cooldown. Raw provider diagnostics
+stay out of mission history. A successful CLI exit alone cannot clear the
+provider error. The recovery message must match the current attempt's
+reference, role, thread and time window, and the mission and round must still
+match. This reference correlates messages. It does not authenticate a sender.
+Check worker presence and evidence separately before accepting any work.
