@@ -350,3 +350,28 @@ and no budget warning can escalate. Antigravity retains its pinned model.
 The monitor shows the requested model and reason. This heuristic does not
 estimate token savings or change jury membership. Unset AYLLU_ADAPTIVE_ROUTING
 to restore fixed routing on subsequent calls. Existing coverage stays cached.
+
+## Learn from local coverage plans
+
+Set `AYLLU_MODEL_INTELLIGENCE=1` alongside `AYLLU_ADAPTIVE_ROUTING=1`
+in the Guardian environment. Leave it unset for complexity-based routing.
+Open Assignment progress and escalation in the monitor to inspect the last
+planner call. The mission plan JSON exposes the pre-call statistics under
+`planner.stats` and the most recent measurement under `planner`.
+
+The last 96 observations stay in mission state, without prompts or responses.
+Model tags are split by inventory digest when available. Use immutable tags
+when your endpoint omits digests. Routine and complex batches rank separately.
+Each labeled call scores the fraction of task descriptions with matching
+trusted contracts whose proposed check sets match exactly. Unlabeled tasks
+are excluded. This measures check selection only. Reviewers and production
+votes remain independent.
+
+Once labels exist, ordinary planning calls sample less-used eligible models.
+After three labeled calls per available model, rank by mean exact-match rate,
+then response availability, then lower mean tokens and elapsed milliseconds.
+This minimum is a heuristic. Different batches can differ in difficulty.
+Two consecutive failures pause that model for five minutes across both
+classes. A budget warning bypasses sampling and ranking. Inventory checks,
+token reservations and the existing retry limits still apply. No additional
+model calls are scheduled for learning.

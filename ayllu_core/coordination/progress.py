@@ -15,6 +15,7 @@ from ayllu_core.coordination.goals import REVIEWERS, digest, log
 from ayllu_core.runtime.team import MODEL, POLICY
 from ayllu_core.runtime.workers import AGY_MODEL, invoke, paused
 
+from .intelligence import learning, quality
 from .providers import COOLDOWNS, failed, locked_out, recovered, redirect
 from .routing import local_host, planner, review_tier
 
@@ -229,11 +230,13 @@ def timeline(g, now):
     }
 
 
-def propose(store, team, items, names, model=MODEL):
+def propose(store, team, items, names, model=MODEL, measurement=None):
     host = local_host()
     if not model.startswith("qwen"):
         raise ValueError("Expected local Qwen")
     with admission(store, "local", model, "triage") as usage:
+        if measurement is not None:
+            measurement["started"] = time.monotonic()
         data = (
             httpx.post(
                 host + "/api/generate",
@@ -253,6 +256,8 @@ def propose(store, team, items, names, model=MODEL):
             .json()
         )
         counts = (data["prompt_eval_count"], data["eval_count"])
+        if measurement is not None and all(type(n) is int and n >= 0 for n in counts):
+            measurement["tokens"] = sum(counts)
         usage.append(counts)
         team.record("local", model, *counts, store.thread, "triage")
     result = json.loads(data["response"])
@@ -279,7 +284,7 @@ def collect(store, g, plan):
     return result
 
 
-def plan_queue(store, team, plan):
+def plan_queue(store, team, plan, contracts=None):
     with store.transaction() as g:
         if not ready(g, plan):
             return
@@ -292,6 +297,7 @@ def plan_queue(store, team, plan):
             if g["progress"][k]["phase"] != "operator"
         }
         run = g["manifest"]["run"]
+        history = list(g.get("planner_history", []))
         pressure = budget_status(g)["state"] == "warning"
         cache = g.setdefault("coverage", {})
         missing = {
@@ -304,14 +310,38 @@ def plan_queue(store, team, plan):
         return
     names = list(plan["jobs"])
     failed = False
+    decision = {} if learning() else None
+    measurement = {}
     try:
-        model = planner(MODEL, missing, pressure)
-        choice = propose(store, team, missing, names, model)
+        model = planner(MODEL, missing, pressure, history, decision)
+        choice = propose(store, team, missing, names, model, measurement)
+
     except (ValueError, KeyError, httpx.HTTPError, OSError, TypeError):
         choice, failed = {}, True
     with store.transaction() as g:
         if not ready(g, plan) or g["manifest"]["run"] != run:
             return
+        if any(
+            g["items"].get(k, {}).get("text") != text for k, text in missing.items()
+        ):
+            return
+        if (
+            decision
+            and "started" in measurement
+            and (not contracts or g.get("progress_plan") == digest(contracts))
+        ):
+            sample = {
+                "at": time.time(),
+                "ok": not failed,
+                "ms": round(1000 * (time.monotonic() - measurement["started"])),
+                "tokens": measurement.get("tokens"),
+                "quality": None
+                if failed
+                else quality(missing, contracts or {}, choice),
+            }
+            g["planner_decision"] = {**decision, **sample}
+            sample.update({k: decision[k] for k in ("model", "version", "kind")})
+            g["planner_history"] = [*g.get("planner_history", [])[-95:], sample]
         for key, task in missing.items():
             options = choice.get(key)
             matches = [n for n in names if isinstance(options, list) and n in options]
@@ -369,7 +399,7 @@ def cycle(store, team, plan, contracts):
         if not funded(g):
             return "budget_required"
         g["progress_plan"] = digest(contracts)
-    plan_queue(store, team, plan)
+    plan_queue(store, team, plan, contracts)
     now = time.time()
     with store.transaction() as g:
         if not ready(g, plan):
