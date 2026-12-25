@@ -324,3 +324,29 @@ To supervise a participating local juror, install or update the user service
 from `examples/spark/ayllu-local-juror@.service` and reload the user manager.
 Its 240-second watchdog receives a signal after a completed MCP cycle.
 A second participant for the same mission exits with code 73 without restarting.
+
+## Adaptive routing for Guardian progress plans
+
+Set the following in the Guardian environment after configuring a mission token
+budget and a trusted progress plan. Use exact installed tags from a trusted
+local Ollama server or a loopback tunnel to the Spark.
+
+```sh
+export AYLLU_ADAPTIVE_ROUTING=1
+export OLLAMA_HOST=http://127.0.0.1:21434
+export AYLLU_QWEN_SMALL=qwen3:4b-instruct-2507-q4_K_M
+export AYLLU_QWEN_LARGE=qwen3:30b-a3b
+```
+
+For uncached coverage planning the router checks /api/tags. Five or more items
+or keywords such as failover and security favor the large model. Smaller queues
+and budget warnings favor the small model. AYLLU_MODEL is the fallback, so set
+it to a small installed model if resource limits matter. Missing inventory
+uses the bounded rules fallback. Installed tags do not guarantee free GPU memory.
+
+For individual gaps the first simple planning call uses the owner's routine tier.
+Independent evidence review starts at standard. Only retries with AYLLU_ADVANCED=1
+and no budget warning can escalate. Antigravity retains its pinned model.
+The monitor shows the requested model and reason. This heuristic does not
+estimate token savings or change jury membership. Unset AYLLU_ADAPTIVE_ROUTING
+to restore fixed routing on subsequent calls. Existing coverage stays cached.

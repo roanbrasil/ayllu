@@ -4,7 +4,6 @@ import json
 import os
 import re
 import time
-from urllib.parse import urlsplit
 
 import httpx
 
@@ -17,6 +16,7 @@ from ayllu_core.runtime.team import MODEL, POLICY
 from ayllu_core.runtime.workers import AGY_MODEL, invoke, paused
 
 from .providers import COOLDOWNS, failed, locked_out, recovered, redirect
+from .routing import local_host, planner, review_tier
 
 STALL = 1200
 RETRY = 300
@@ -221,6 +221,7 @@ def timeline(g, now):
             "estimate": estimate(g, k, now),
             "action": r.get("action", r["phase"]),
             "model": r.get("model", ""),
+            "routing": r.get("routing", ""),
             "group": r.get("group", ""),
         }
         for k, r in g.get("progress", {}).items()
@@ -228,20 +229,16 @@ def timeline(g, now):
     }
 
 
-def propose(store, team, items, names):
-    host = os.getenv("OLLAMA_HOST", "http://127.0.0.1:11434")
-    if urlsplit(host).hostname not in (
-        "localhost",
-        "127.0.0.1",
-        "::1",
-    ) or not MODEL.startswith("qwen"):
+def propose(store, team, items, names, model=MODEL):
+    host = local_host()
+    if not model.startswith("qwen"):
         raise ValueError("Expected local Qwen")
-    with admission(store, "local", MODEL, "triage") as usage:
+    with admission(store, "local", model, "triage") as usage:
         data = (
             httpx.post(
                 host + "/api/generate",
                 json={
-                    "model": MODEL,
+                    "model": model,
                     "think": False,
                     "stream": False,
                     "format": "json",
@@ -257,7 +254,7 @@ def propose(store, team, items, names):
         )
         counts = (data["prompt_eval_count"], data["eval_count"])
         usage.append(counts)
-        team.record("local", MODEL, *counts, store.thread, "triage")
+        team.record("local", model, *counts, store.thread, "triage")
     result = json.loads(data["response"])
     return result if isinstance(result, dict) else {}
 
@@ -295,6 +292,7 @@ def plan_queue(store, team, plan):
             if g["progress"][k]["phase"] != "operator"
         }
         run = g["manifest"]["run"]
+        pressure = budget_status(g)["state"] == "warning"
         cache = g.setdefault("coverage", {})
         missing = {
             k: v
@@ -307,7 +305,8 @@ def plan_queue(store, team, plan):
     names = list(plan["jobs"])
     failed = False
     try:
-        choice = propose(store, team, missing, names)
+        model = planner(MODEL, missing, pressure)
+        choice = propose(store, team, missing, names, model)
     except (ValueError, KeyError, httpx.HTTPError, OSError, TypeError):
         choice, failed = {}, True
     with store.transaction() as g:
@@ -324,7 +323,7 @@ def plan_queue(store, team, plan):
             entry = {
                 "key": digest([run, task]),
                 "checks": matches or fallback,
-                "source": MODEL if matches else "rules",
+                "source": model if matches else "rules",
             }
             old = g["coverage"].get(key, {})
             tries = old.get("tries", 0) if old.get("key") == entry["key"] else 0
@@ -452,19 +451,21 @@ def cycle(store, team, plan, contracts):
             work.append((row["attempts"], k, job["reviewers"][0], selected))
         # The per-run cap is independent of handoffs. Never repeat a model
         # request for the same role, scope and evidence, even across restarts.
+        routes = {}
         unique = []
         for entry in work:
             attempt, key, role, selected = entry
             if paused(role):
                 redirect(g, key, role, now)
                 continue
-            model = POLICY[role][
-                "advanced"
-                if attempt % 3 and os.getenv("AYLLU_ADVANCED") == "1"
-                else "standard"
-            ]
+            tier, reason = review_tier(
+                g["items"][key]["text"], attempt % 3, attempt >= 3, budget_status(g)
+            )
+            model = POLICY[role][tier]
             if role == "gemini" and os.getenv("AYLLU_GOOGLE_CLI") == "agy":
                 model = AGY_MODEL
+                reason = "fixed Antigravity model"
+            routes[key] = reason
             pair = digest(
                 [
                     run,
@@ -516,6 +517,7 @@ def cycle(store, team, plan, contracts):
             row.pop("warned", None)
         row.update(
             model=model,
+            routing=routes[key],
             attempts=attempt + 1,
             retry=now + RETRY,
             action="Planning evidence" if analysis_only else "Review running",
