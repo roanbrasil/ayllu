@@ -133,6 +133,7 @@ def next_steps(g):
         else "production_ready"
     )
     return {
+        "plan_reuse": g.get("plan_reuse"),
         "planner": g.get("planner_decision"),
         "progress": timeline(g, time.time()),
         "stage": stage,

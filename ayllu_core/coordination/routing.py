@@ -76,7 +76,9 @@ def planner(default, items, pressure, history=None, decision=None):
     if not isinstance(rows, list):
         raise TypeError("Missing model inventory")
     installed = {
-        r["name"]: str(r.get("digest", ""))[:128]
+        r["name"]: r["digest"]
+        if isinstance(r.get("digest"), str) and len(r["digest"]) <= 128
+        else ""
         for r in rows
         if isinstance(r, dict) and isinstance(r.get("name"), str)
     }

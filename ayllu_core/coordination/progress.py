@@ -15,6 +15,7 @@ from ayllu_core.coordination.goals import REVIEWERS, digest, log
 from ayllu_core.runtime.team import MODEL, POLICY
 from ayllu_core.runtime.workers import AGY_MODEL, invoke, paused
 
+from . import plan_cache
 from .intelligence import learning, quality
 from .providers import COOLDOWNS, failed, locked_out, recovered, redirect
 from .routing import local_host, planner, review_tier
@@ -299,21 +300,63 @@ def plan_queue(store, team, plan, contracts=None):
         run = g["manifest"]["run"]
         history = list(g.get("planner_history", []))
         pressure = budget_status(g)["state"] == "warning"
+        permission = plan_cache.permission()
+        contexts = {
+            k: digest(
+                [
+                    permission,
+                    g["project"],
+                    g["id"],
+                    g["commit"],
+                    g["items"][k]["owner"],
+                    (contracts or {}).get("items", {}).get(k),
+                ]
+            )
+            if permission
+            else None
+            for k in items
+        }
         cache = g.setdefault("coverage", {})
         missing = {
             k: v
             for k, v in items.items()
             if cache.get(k, {}).get("key") != digest([run, v])
+            or cache[k].get("context") != contexts[k]
             or cache[k].get("retry", time.time() + 1) <= time.time()
         }
     if not missing:
         return
     names = list(plan["jobs"])
     failed = False
-    decision = {} if learning() else None
+    decision = {} if learning() or permission else None
+    request = None
     measurement = {}
     try:
-        model = planner(MODEL, missing, pressure, history, decision)
+        model = planner(
+            MODEL, missing, pressure, history if learning() else [], decision
+        )
+        if permission:
+            with store.transaction() as g:
+                if (
+                    not ready(g, plan)
+                    or g["manifest"]["run"] != run
+                    or any(
+                        g["items"].get(k, {}).get("text") != v
+                        for k, v in missing.items()
+                    )
+                ):
+                    return
+                request = plan_cache.batch(g, plan, contracts, missing, decision)
+                hit = plan_cache.lookup(g, request)
+                if hit is not None:
+                    for k, checks in hit.items():
+                        g["coverage"][k] = {
+                            "key": digest([run, missing[k]]),
+                            "checks": checks,
+                            "source": "contract-cache",
+                            "context": contexts[k],
+                        }
+                    return
         choice = propose(store, team, missing, names, model, measurement)
 
     except (ValueError, KeyError, httpx.HTTPError, OSError, TypeError):
@@ -321,12 +364,15 @@ def plan_queue(store, team, plan, contracts=None):
     with store.transaction() as g:
         if not ready(g, plan) or g["manifest"]["run"] != run:
             return
+        if permission and contracts and g.get("progress_plan") != digest(contracts):
+            return
         if any(
             g["items"].get(k, {}).get("text") != text for k, text in missing.items()
         ):
             return
         if (
-            decision
+            learning()
+            and decision
             and "started" in measurement
             and (not contracts or g.get("progress_plan") == digest(contracts))
         ):
@@ -342,6 +388,12 @@ def plan_queue(store, team, plan, contracts=None):
             g["planner_decision"] = {**decision, **sample}
             sample.update({k: decision[k] for k in ("model", "version", "kind")})
             g["planner_history"] = [*g.get("planner_history", [])[-95:], sample]
+        if (
+            request
+            and not failed
+            and request == plan_cache.batch(g, plan, contracts, missing, decision)
+        ):
+            plan_cache.remember(g, request, choice, measurement.get("tokens"))
         for key, task in missing.items():
             options = choice.get(key)
             matches = [n for n in names if isinstance(options, list) and n in options]
@@ -352,6 +404,7 @@ def plan_queue(store, team, plan, contracts=None):
             ]
             entry = {
                 "key": digest([run, task]),
+                "context": contexts[key],
                 "checks": matches or fallback,
                 "source": model if matches else "rules",
             }
