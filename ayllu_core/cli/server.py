@@ -466,6 +466,15 @@ def goal_status(thread: str, compact: bool = False, offset: int = 0) -> dict[str
 
 
 @server.tool()
+def goal_delta(thread: str, cursor: str = "", offset: int = 0) -> dict[str, Any]:
+    """Poll one compact page. On reset discard the page, then replace each top-level field in set. Merge items by ID, deleting null entries. Save cursor per offset. Read goal_status for changed details before decisions."""
+    from ayllu_core.coordination.context_delta import deltas
+
+    with mission(thread).transaction() as state:
+        return deltas.read(state, args.room, args.agent, offset, cursor)
+
+
+@server.tool()
 def closure_status(thread: str) -> dict[str, Any]:
     """Read validation gates, evidence owners and the next action without voting."""
     from ayllu_core.coordination.next_steps import next_steps

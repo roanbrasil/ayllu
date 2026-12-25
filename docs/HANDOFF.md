@@ -406,3 +406,30 @@ review decisions or votes are reused. Actual execution and evidence checks
 remain required. The monitor and plan_reuse report batch hits and estimated
 tokens avoided based on the original planner call. These estimates never
 credit the token budget or add model performance samples.
+
+## Poll mission changes with less context
+
+Use the Kafka MCP tool `goal_delta` for recurring status checks. Keep the
+current page and cursor together per installation, room, agent, thread and
+offset. Start with `goal_delta(thread="pilot", offset=0)`. Follow each
+page's next_offset until null. On subsequent polls pass that page's cursor.
+
+1. If reset is true, discard that page and initialize it from set.
+2. Replace each top-level field present in set. Merge the separate items
+   patch by ID, replacing whole entries and deleting null entries. A removal
+   means the item left this page. It may have moved to another page.
+3. Save the returned cursor after applying the update. A response with only
+   cursor and reset=false means the projected state is unchanged.
+4. Revisit all pages when paging changes. Discard pages beyond the new end.
+   Omit cursor whenever the client no longer holds the corresponding page.
+
+A new candidate, validation run, revision, jury or voting round resets the
+page. Each MCP server keeps up to 256 recent page fingerprints in memory.
+Unknown cursors, eviction and server restarts recover with a fresh page.
+Routine heartbeat timestamps are omitted. Peer expiry and missed estimates
+still appear. Use inbox_delta with its own broker cursor for messages.
+
+The details fingerprint signals changes including evidence and votes. Fetch
+goal_status for the actual records before deciding, claiming or voting.
+A delta is a current snapshot difference and cannot reconstruct intermediate
+events. An unchanged poll grants no approval and does not renew a lease.
