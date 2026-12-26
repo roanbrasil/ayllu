@@ -5,6 +5,7 @@ import re
 import subprocess
 import time
 import uuid
+from pathlib import Path
 
 from ayllu_core.collaboration.workspace import git
 from ayllu_core.coordination.goals import (
@@ -64,6 +65,26 @@ def checkpoint(g, job, reference):
     if len(job.get("checkpoints", [])) >= MAX_CHECKPOINTS:
         raise ValueError("Checkpoint limit reached. Submit or release the work")
     return proof
+
+
+def verify_artifact(g, job):
+    record = next(
+        (r for r in g.get("executions", {}).values() if r.get("task") == job["task"]),
+        {},
+    )
+    artifact = Path(record.get("artifact", ""))
+    if (
+        g.get("candidate_fault")
+        or not g.get("live")
+        or not g.get("clean")
+        or job["draft_base"] != g.get("commit")
+        or record.get("status") != "draft"
+        or not artifact.is_file()
+        or artifact.is_symlink()
+        or artifact.stat().st_size > 2**20
+        or hashlib.sha256(artifact.read_bytes()).hexdigest() != job["draft_digest"]
+    ):
+        raise ValueError("Draft changed or unavailable. Return it for a new check.")
 
 
 def transition(
@@ -134,6 +155,8 @@ def transition(
                 raise ValueError(
                     "The assigned peer must verify or return the isolated draft"
                 )
+            if action == "verify" and job.get("draft_digest"):
+                verify_artifact(g, job)
             job.update(
                 reviewer=agent,
                 review=required_text(evidence),
@@ -259,6 +282,18 @@ def responsibilities(g, role):
     rows = []
     for key, issue in g["items"].items():
         job = issue.get("work", {})
+        if job.get("status") == "draft" and role in (
+            job.get("agent"),
+            job.get("validator"),
+        ):
+            rows.append(
+                {
+                    "item": key,
+                    "sender": job["agent"],
+                    "reviewer": job["validator"],
+                    "stage": "verify isolated draft",
+                }
+            )
         if job.get("status") != "submitted":
             continue
         for peer in job.get("reviewers", []):

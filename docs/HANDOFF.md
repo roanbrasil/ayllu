@@ -510,3 +510,47 @@ provider error. The recovery message must match the current attempt's
 reference, role, thread and time window, and the mission and round must still
 match. This reference correlates messages. It does not authenticate a sender.
 Check worker presence and evidence separately before accepting any work.
+
+## Run an approved operational edit with Guardian
+
+Add `--implementation-plan ~/.config/ayllu/implementation.json` to an existing
+Guardian invocation with `--follow-branch main`, `--watch-qwen` and a trusted
+operations plan. Configure a mission token budget and an available local Qwen
+through loopback Ollama first. Keep the implementation plan outside both
+checkouts, owned by the operator with mode 0600. Replace the example SHA with
+the exact validated commit. The idea ID, goal and owner must match the roadmap.
+
+```json
+{
+  "base": "0123456789abcdef0123456789abcdef01234567",
+  "jobs": {
+    "idea-doc-count": {
+      "owner": "codex",
+      "goal": "Update documentation example to use count = 2",
+      "file": "docs/sample.py",
+      "check": ["python3", "-I", "-c", "from pathlib import Path; assert Path('docs/sample.py').read_text().strip() == 'count = 2'"],
+      "timeout": 30
+    }
+  }
+}
+```
+
+The check runs with the Guardian user's permissions in a separate worktree.
+Git isolates changes but provides no OS sandbox. Use a trusted check that
+reads generated content as data, or invoke an isolated test runner. Keep
+credentials and private files out of the target. The model receives the
+approved goal and contents of one tracked text file up to 32 KB.
+
+Guardian schedules one eligible draft at a time after candidate checks pass.
+A local model proposes a short plan and a single replacement in one metered
+call. Missing local capacity leaves work queued. There is no remote fallback.
+The original checkout remains untouched. A failed attempt leaves diagnostics
+for inspection. An identical job on the same commit is attempted only once.
+Inspect the existing draft before changing the plan or selecting a new base.
+
+The named owner receives a review request. Inspect
+`.state/goals/runs/<task>/change.patch` and `check.log` on the Guardian host.
+Compare the patch with draft_base and draft_digest from goal_status. Use
+roadmap_work with the current revision, ticket, evidence and verify or return.
+Verification rechecks the patch digest. Integration, candidate validation
+and final votes remain separate. A verified draft alone cannot close an item.

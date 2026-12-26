@@ -79,6 +79,7 @@ def run_job(
     advanced=False,
     provider=generate,
     stalled_only=False,
+    managed=False,
 ):
     run_id = digest([base, key, job])
     with store.transaction() as g:
@@ -86,6 +87,11 @@ def run_job(
             raise ValueError("Mission checkout or pinned commit changed")
         if not g["clean"] or not g["live"]:
             return "waiting"
+        if managed:
+            from ayllu_core.coordination.implementation import eligible
+
+            if not eligible(g, base, key, job):
+                return "waiting"
         issue = g["items"].get(key)
         if not issue or issue.get("resolution") or issue.get("source") == "github":
             return "skipped"
@@ -102,6 +108,8 @@ def run_job(
             raise ValueError("Plan owner differs from roadmap")
         revision = g["revision"]
         route = route_task(job["goal"], owner, local, advanced=advanced)
+        if managed and route["agent"] != "local":
+            return "waiting"
         if stalled_only:
             state = g.get("coordination", {})
             handoff = state.get("handoffs", {}).get(owner, {})
@@ -137,6 +145,7 @@ def run_job(
         agent = route["agent"]
         ticket = transition(g, agent, "claim", key, revision, delegate=owner)["ticket"]
         slug = "draft-" + ticket[:16]
+        epoch = g["round"]
         record = {
             "status": "running",
             "task": slug,
@@ -160,12 +169,47 @@ def run_job(
             root, "--literal-pathspecs", "ls-tree", "-z", base, "--", name
         ).startswith(("100644 blob ", "100755 blob ")):
             raise ValueError("Only tracked regular files can be edited")
-        proposal = edit(root, job, agent, lambda _, prompt: provider(route, prompt))
+
+        def propose(_, prompt):
+            if not managed:
+                return provider(route, prompt)
+            from ayllu_core.coordination.budget import admission
+
+            with admission(
+                store, agent, route["model"], "implementation", key
+            ) as counts:
+                prompt = prompt.replace(
+                    "string fields old and new.",
+                    "string fields plan, old and new. First give one implementation step in plan (1–180 characters).",
+                    1,
+                )
+                raw, model, usage = generate(route, prompt)
+                pair = (usage["input_tokens"], usage["output_tokens"])
+                if model != route["model"] or not all(
+                    type(n) is int and n >= 0 for n in pair
+                ):
+                    raise ValueError("Invalid model or usage")
+                counts.append(pair)
+                reply = json.loads(raw)
+                step = reply.pop("plan", None) if isinstance(reply, dict) else None
+                if not isinstance(step, str) or not 1 <= len(step.strip()) <= 180:
+                    raise ValueError("Missing bounded implementation plan")
+                record["step"] = step.strip()
+                return json.dumps(reply), model, usage
+
+        proposal = edit(root, job, agent, propose)
         record.update(usage=proposal["usage"], path=str(root), file=name)
         if changes(root, base) != {name}:
             raise ValueError("Unexpected changes")
         before = fingerprint(root)
-        result = check(root, job, folder / "check.log")
+        if managed:
+            from ayllu_core.coordination.operations import check as isolated_check
+
+            result = isolated_check(
+                root, job["check"], job["timeout"], folder / "check.log"
+            )
+        else:
+            result = check(root, job, folder / "check.log")
         record.update(check=result, patch=before)
         if (
             result != "passed"
@@ -186,7 +230,17 @@ def run_job(
     with store.transaction() as g:
         current = g["items"].get(key, {}).get("work", {})
         if (
-            current.get("ticket") != ticket
+            (
+                managed
+                and (
+                    g["round"] != epoch
+                    or g.get("candidate_fault")
+                    or g.get("commit") != base
+                    or g["items"].get(key, {}).get("text") != job["goal"]
+                    or g["items"].get(key, {}).get("owner") != owner
+                )
+            )
+            or current.get("ticket") != ticket
             or current.get("expires", 0) <= time.time()
             or g["revision"] != revision
             or not g["live"]
@@ -203,6 +257,9 @@ def run_job(
                 task=slug,
                 evidence=f"Check passed · {slug} · {record['sha256'][:12]}",
             )
+            if managed:
+                record["artifact"] = str(folder / "change.patch")
+                current.update(draft_digest=record["sha256"], draft_base=base)
             log(g, agent, "review_requested", key, current["evidence"])
             g["pending"][-1].update(item=key, target=reviewer, task=slug)
         else:
