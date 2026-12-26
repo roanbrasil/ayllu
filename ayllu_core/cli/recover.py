@@ -231,6 +231,20 @@ def run(args, store, parser):
                             operations,
                         )
                     if (
+                        getattr(args, "retry_overlap", False)
+                        and implementation
+                        and future is None
+                        and result == "review_requested"
+                        and integration.retry_pending(store, implementation, operations)
+                    ):
+                        future = executor.submit(
+                            integration.retry,
+                            store,
+                            args.branch,
+                            implementation,
+                            operations,
+                        )
+                    if (
                         implementation
                         and future is None
                         and result == "review_requested"

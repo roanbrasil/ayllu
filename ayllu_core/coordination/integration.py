@@ -68,7 +68,7 @@ def batch(g, plan, operations):
 def recover_interrupted(g):
     """Called only while starting under the exclusive recovery lock."""
     state = g.get("integration", {})
-    if state.get("status") == "running":
+    if state.get("status") in ("running", "reworking"):
         state["status"] = "interrupted"
         log(
             g,
@@ -211,3 +211,67 @@ def integrate(store, branch, plan, operations):
                 g["integration"]["status"] = "blocked"
                 log(g, "chair", "integration", key, "blocked")
         return "blocked"
+
+
+def retry_item(g, plan, operations):
+    """Select only the incoming side of a verified, current overlap."""
+    from .implementation import eligible
+
+    state = g.get("integration", {})
+    detail = state.get("conflict", {})
+    if state.get("status") != "conflict" or detail.get("reason") != "overlap":
+        return None
+    if batch(g, plan, operations) != (state["id"], state["parts"]):
+        return None
+    key = detail["items"][-1]
+    job = plan["jobs"][key]
+    if eligible(g, plan["base"], key, job, replacement=True):
+        return key
+    return None
+
+
+def retry_pending(store, plan, operations):
+    with store.transaction() as g:
+        return bool(retry_item(g, plan, operations))
+
+
+def retry(store, branch, plan, operations):
+    from .implementation import capacity, local_host, run_job
+
+    with store.transaction() as g:
+        key = retry_item(g, plan, operations)
+        if not key:
+            return "idle"
+        state = g["integration"]
+        repo = Path(g["project"])
+        source = Path(g["development_project"])
+    if select(source, branch, plan["base"]) != plan["base"]:
+        return "stale"
+    local_host()
+    if not capacity():
+        return "waiting"
+    return run_job(
+        store,
+        repo,
+        plan["base"],
+        key,
+        plan["jobs"][key],
+        local=True,
+        managed=True,
+        retry=(state["id"], plan, operations),
+    )
+
+
+def peer_context(store, state):
+    """Bound the local-only diff context and reject changed artifacts."""
+    patches = []
+    for item in state["conflict"]["items"][:-1]:
+        part = state["parts"][item]
+        path = store.path.parent / "runs" / part["task"] / "change.patch"
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 2**20:
+            raise ValueError("Invalid peer artifact")
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != part["sha256"]:
+            raise ValueError("Peer artifact changed")
+        patches.append(data)
+    return b"\n".join(patches)[:4096].decode("utf-8", "replace")

@@ -34,7 +34,8 @@ def load_plan(path, source, checkout):
     return plan
 
 
-def eligible(g, base, key, job):
+def eligible(g, base, key, job, *, replacement=False):
+    run = digest([base, key, job])
     item = g["items"].get(key, {})
     return bool(
         g.get("commit") == base
@@ -51,8 +52,11 @@ def eligible(g, base, key, job):
         and item.get("closure", "peer") == "peer"
         and item.get("source") != "github"
         and not item.get("resolution")
-        and not item.get("work")
-        and digest([base, key, job]) not in g.get("executions", {})
+        and (
+            run not in g.get("conflict_attempts", {})
+            if replacement
+            else (not item.get("work") and run not in g.get("executions", {}))
+        )
     )
 
 

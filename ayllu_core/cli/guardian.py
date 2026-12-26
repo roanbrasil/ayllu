@@ -73,7 +73,14 @@ def main():
         action="store_true",
         help="Build a private candidate after all authorized drafts pass peer review",
     )
+    parser.add_argument(
+        "--retry-overlap",
+        action="store_true",
+        help="Allow one local redraft per overlapping implementation job",
+    )
     args = parser.parse_args()
+    if args.retry_overlap and not args.integrate_reviewed:
+        parser.error("--retry-overlap requires --integrate-reviewed")
     if args.integrate_reviewed and not args.implementation_plan:
         parser.error("--integrate-reviewed requires --implementation-plan")
     if args.implementation_plan and not args.follow_branch:
