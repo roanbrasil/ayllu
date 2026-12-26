@@ -202,6 +202,7 @@ def sync(g, revision, clean, loop):
             errors={},
         )
         invalidate(g)
+        g.pop("workflow", None)
         for item in g["items"].values():
             item.pop("resolution", None)
             item.pop("work", None)

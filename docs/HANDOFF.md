@@ -632,3 +632,51 @@ inspection without assigning blame. No probe promotes a candidate or
 requests model inference. Inspect local `probe-*.log` files in the batch
 directory. Numbered probes follow sorted item IDs excluding the required
 draft. A revised plan and independent review remain necessary.
+
+### Repair one isolated regression
+
+Add `--repair-regressions` to a Guardian already using
+`--diagnose-regressions --integrate-reviewed` and a funded implementation
+plan. A repair requires exactly one individually failing patch, a passing
+base and a reproduced operations failure. The local model receives the
+failed check name and up to 4096 bytes of its prior patch. Check commands
+and logs stay out of the prompt. The original job, allowed file, owner
+and base remain fixed. Overlap and regression repair share one extra
+attempt per job and base. Any replacement needs a fresh peer review and
+all integration checks. Baseline failures and ambiguous results stay blocked.
+
+### Plan evidence work
+
+A progress contract can declare dependencies and estimated minutes.
+For example, keep the existing task digest and add two optional fields
+to the entry for C3.
+
+```json
+{
+  "task": "<existing task digest>",
+  "checks": ["unit", "integration"],
+  "tests": ["test_resume", "test_duplicate"],
+  "after": ["C2"],
+  "minutes": 15
+}
+```
+
+The progress scheduler validates prerequisite IDs and rejects cycles.
+C3 waits for C2 to have a recorded resolution. Each check collects
+evidence independently. The monitor lists observed checks, missing test
+counts and the independent review step. All required tests and the task
+digest must match before review. A maintainer prerequisite still requires
+its private sign-off. Tasks without dependencies can be planned in parallel.
+The critical path sums declared minutes along the longest remaining chain,
+assuming one minute per unspecified item. It excludes queue and resource
+contention. This graph governs progress planning and evidence review.
+Separately authorized implementation and scoped execution plans keep
+their own scheduling rules.
+
+When a coverage proposal stalls through the handoff deadline, the next
+planner requests a minimal reproduction and failing assertion. The
+per-run call cap remains in force. During provider failover, available
+peers with a matching skill for the item kind take priority. The router
+considers workload among matches and falls back to available peers if no
+skill matches. The history records the choice. A handoff never transfers a
+vote or changes jury membership.

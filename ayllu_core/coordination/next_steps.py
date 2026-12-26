@@ -134,6 +134,7 @@ def next_steps(g):
     )
     return {
         "integration": g.get("integration"),
+        "workflow": g.get("workflow"),
         "plan_reuse": g.get("plan_reuse"),
         "planner": g.get("planner_decision"),
         "progress": timeline(g, time.time()),

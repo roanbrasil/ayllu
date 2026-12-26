@@ -83,7 +83,14 @@ def main():
         action="store_true",
         help="Replay a failed trusted check in up to eight private clones",
     )
+    parser.add_argument(
+        "--repair-regressions",
+        action="store_true",
+        help="Allow a single local redraft for one isolated operations regression",
+    )
     args = parser.parse_args()
+    if args.repair_regressions and not args.diagnose_regressions:
+        parser.error("--repair-regressions requires --diagnose-regressions")
     if args.diagnose_regressions and not args.integrate_reviewed:
         parser.error("--diagnose-regressions requires --integrate-reviewed")
     if args.retry_overlap and not args.integrate_reviewed:
