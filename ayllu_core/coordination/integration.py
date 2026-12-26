@@ -240,6 +240,10 @@ def build(
                 diagnosis.update(
                     diagnose(store, root, folder, plan, parts, source, job, index, head)
                 )
+                if diagnosis.get("reason") == "isolated_failure":
+                    diagnosis["operation"] = list(operations["jobs"])[
+                        index - len(plan["jobs"])
+                    ]
             return "regression_failed", None
         if git(root, "rev-parse", "HEAD") != head or git(root, "status", "--porcelain"):
             return "modified", None
@@ -326,13 +330,22 @@ def integrate(store, branch, plan, operations, diagnose_regressions=False):
         return "blocked"
 
 
-def retry_item(g, plan, operations):
-    """Select only the incoming side of a verified, current overlap."""
+def retry_item(g, plan, operations, regression=False):
+    """Authorize only the selected failure class on a current reviewed batch."""
     from .implementation import eligible
 
     state = g.get("integration", {})
     detail = state.get("conflict", {})
-    if state.get("status") != "conflict" or detail.get("reason") != "overlap":
+    if regression:
+        detail = state.get("diagnosis", {})
+        if (
+            state.get("status") != "regression_failed"
+            or detail.get("reason") != "isolated_failure"
+            or len(detail.get("items", [])) != 1
+            or detail.get("operation") not in operations["jobs"]
+        ):
+            return None
+    elif state.get("status") != "conflict" or detail.get("reason") != "overlap":
         return None
     if batch(g, plan, operations) != (state["id"], state["parts"]):
         return None
@@ -343,16 +356,16 @@ def retry_item(g, plan, operations):
     return None
 
 
-def retry_pending(store, plan, operations):
+def retry_pending(store, plan, operations, regression=False):
     with store.transaction() as g:
-        return bool(retry_item(g, plan, operations))
+        return bool(retry_item(g, plan, operations, regression))
 
 
-def retry(store, branch, plan, operations):
+def retry(store, branch, plan, operations, regression=False):
     from .implementation import capacity, local_host, run_job
 
     with store.transaction() as g:
-        key = retry_item(g, plan, operations)
+        key = retry_item(g, plan, operations, regression)
         if not key:
             return "idle"
         state = g["integration"]
@@ -371,14 +384,18 @@ def retry(store, branch, plan, operations):
         plan["jobs"][key],
         local=True,
         managed=True,
-        retry=(state["id"], plan, operations),
+        retry=(state["id"], plan, operations, regression),
     )
 
 
 def peer_context(store, state):
     """Bound the local-only diff context and reject changed artifacts."""
     patches = []
-    for item in state["conflict"]["items"][:-1]:
+    if "diagnosis" in state:
+        items = state["diagnosis"]["items"]
+    else:
+        items = state["conflict"]["items"][:-1]
+    for item in items:
         part = state["parts"][item]
         path = store.path.parent / "runs" / part["task"] / "change.patch"
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 2**20:

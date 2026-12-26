@@ -190,6 +190,12 @@ function draw(d){
  const labels={validation_blocked:'Validation blocked',work_pending:'Evidence pending',ready_for_review:'Ready for review',ready_for_approval:'Ready for approval',production_ready:'Production ready'}
  const list=$('workProgress')
  list.replaceChildren()
+ if(p.workflow?.critical_path.length){
+ const w=p.workflow
+ element(list,'p','').textContent='Critical path · '+w.critical_path.join(' → ')+' · '+w.minutes+' planned min'
+ if(w.parallel.length) element(list,'p','').textContent='Independent evidence tasks · '+w.parallel.join(', ')
+ for(const [id,deps] of Object.entries(w.waiting)) element(list,'p','').textContent=id+' waiting for '+deps.join(', ')
+ }
  if(p.integration){
  const row=element(list,'p','')
  const batch=p.integration
@@ -216,8 +222,12 @@ function draw(d){
  }
  for(const [id,r] of Object.entries(p.progress||{})){
  const line=document.createElement('p')
- line.textContent=[id,r.owner,'No new evidence for '+Math.floor(r.idle/60)+' min',r.eta==null?'':r.eta>0?'Reassign in '+Math.ceil(r.eta/60)+' min':'Handoff due',r.estimate==null?'Completion unknown':r.estimate>0?'Declared ETA '+Math.ceil(r.estimate/60)+' min':'Declared ETA passed',r.group,r.model,r.routing,r.action].filter(Boolean).join(' · ')
+ line.textContent=[id,r.owner,'No new evidence for '+Math.floor(r.idle/60)+' min',r.eta==null?'':r.eta>0?'Reassign in '+Math.ceil(r.eta/60)+' min':'Handoff due',r.estimate==null?'Completion unknown':r.estimate>0?'Declared ETA '+Math.ceil(r.estimate/60)+' min':'Declared ETA passed',r.group,r.model,r.routing,r.strategy,r.action].filter(Boolean).join(' · ')
  list.append(line)
+ if(r.steps){
+ const s=r.steps
+ element(list,'p','').textContent=[...s.checks.map(c=>c.name+(c.observed?' observed':' pending')),s.missing_tests.length+' missing tests',s.next,...s.reviewers].join(' · ')
+ }
  }
  const first=p.steps[0]
  const next=first?first[1]+' · '+first[2]:p.reviews_due.length?'Reviews due from '+p.reviews_due.join(', '):p.votes_due.length?'Approvals due from '+p.votes_due.join(', '):'All gates passed'

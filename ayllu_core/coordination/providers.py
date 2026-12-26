@@ -94,7 +94,13 @@ def redirect(g, key, role, now):
     options = [r for r in REVIEWERS if r not in excluded and not unavailable(g, r, now)]
     if not options:
         return False
-    replacement = Router(g, now).choose(key, options)
+    skill = item.get("kind")
+    qualified = [
+        r
+        for r in options
+        if skill and skill in g.get("review_profiles", {}).get(r, {}).get("skills", [])
+    ]
+    replacement = Router(g, now).choose(key, qualified or options)
     history.append(role)
     if job:
         job.update(reviewers=[replacement], acknowledged={}, reassigned_at=now)
@@ -109,6 +115,7 @@ def redirect(g, key, role, now):
     )
     for field in ("retry", "warned", "model", "awaiting_probe"):
         row.pop(field, None)
-    log(g, "chair", "provider_failover", key, f"{role} -> {replacement}")
+    reason = "skill match" if qualified else "available capacity"
+    log(g, "chair", "provider_failover", key, f"{role} -> {replacement} ({reason})")
     g["pending"][-1].update(item=key, target=replacement)
     return True

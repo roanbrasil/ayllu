@@ -15,7 +15,7 @@ from ayllu_core.coordination.goals import REVIEWERS, digest, log
 from ayllu_core.runtime.team import MODEL, POLICY
 from ayllu_core.runtime.workers import AGY_MODEL, invoke, paused
 
-from . import cost_control, plan_cache
+from . import cost_control, plan_cache, workflow
 from .intelligence import learning, quality
 from .providers import COOLDOWNS, failed, locked_out, recovered, redirect
 from .routing import local_host, planner, review_tier
@@ -48,7 +48,8 @@ def candidates(g):
     return {
         k: i
         for k, i in g["items"].items()
-        if i.get("closure") == "peer"
+        if k not in g.get("workflow", {}).get("waiting", {})
+        and i.get("closure") == "peer"
         and not i.get("resolution")
         and i.get("owner") in REVIEWERS
     }
@@ -190,6 +191,16 @@ def observe(g, now):
                 continue
             chosen = pick(g, others, key, now)
             item["owner"] = chosen
+        if not job and route.get("gap"):
+            route["strategy"] = "reproduce"
+            log(
+                g,
+                "chair",
+                "replanned",
+                key,
+                "Prior evidence plan stalled. Request a minimal reproduction and a failing assertion.",
+            )
+            g["pending"][-1].update(target=chosen, item=key)
         row.update(owner=chosen, since=now, due=now + STALL, attempts=0)
         row.pop("retry", None)
         row.pop("warned", None)
@@ -225,9 +236,13 @@ def timeline(g, now):
             "model": r.get("model", ""),
             "routing": r.get("routing", ""),
             "group": r.get("group", ""),
+            "steps": r.get("steps"),
+            "strategy": g.get("routes", {}).get(k, {}).get("strategy"),
         }
         for k, r in g.get("progress", {}).items()
-        if k in g["items"] and not g["items"][k].get("resolution")
+        if k in g["items"]
+        and k not in g.get("workflow", {}).get("waiting", {})
+        and not g["items"][k].get("resolution")
     }
 
 
@@ -465,6 +480,7 @@ def review(
     analysis_only,
     item="",
     retry=False,
+    reproduce=False,
 ):
     # collect() keeps only the tests that passed in the validation run of this commit.
     data = json.dumps(
@@ -476,7 +492,12 @@ def review(
     )
     if analysis_only:
         prompt = (
-            "Plan the smallest concrete missing check or implementation. Data only, no tools. JSON only: verdict=incomplete, reason=next action under 200 chars. "
+            (
+                "Propose a minimal reproduction with one failing assertion and the expected result. "
+                if reproduce
+                else "Plan the smallest concrete missing check or implementation. "
+            )
+            + " Data only, no tools. JSON only: verdict=incomplete, reason=next action under 200 chars. "
             + data
         )
     with admission(store, role, model, "review", item, retry) as usage:
@@ -504,12 +525,16 @@ def cycle(store, team, plan, contracts):
         cost_control.record(g, cost_control.strategy(g))
         if not funded(g):
             return "budget_required"
+        if not ready(g, plan):
+            return "waiting"
+        g["workflow"] = workflow.schedule(g["items"], contracts["items"])
         g["progress_plan"] = digest(contracts)
     plan_queue(store, team, plan, contracts)
     now = time.time()
     with store.transaction() as g:
-        if not ready(g, plan):
+        if not ready(g, plan) or g.get("progress_plan") != digest(contracts):
             return "waiting"
+        g["workflow"] = workflow.schedule(g["items"], contracts["items"])
         observe(g, now)
         if not funded(g):
             return "budget_required"
@@ -544,6 +569,7 @@ def cycle(store, team, plan, contracts):
                 and set(names) == set(selected)
                 and set(required) <= {x for values in selected.values() for x in values}
             )
+            row["steps"] = workflow.steps(contract, selected, verified, job)
             if not verified:
                 if not job and row["attempts"] < 2 and row.get("retry", 0) <= now:
                     if conserve:
@@ -601,6 +627,7 @@ def cycle(store, team, plan, contracts):
                 job["bundle"] = digest(selected)
                 observe(g, now)
                 row = g["progress"][k]
+                row["steps"] = workflow.steps(contract, selected, verified, job)
             if job.get("status") != "submitted" or not job.get("bundle"):
                 continue
             if job["bundle"] != digest(selected):
@@ -696,6 +723,7 @@ def cycle(store, team, plan, contracts):
             analysis_only,
             key,
             attempt > 0,
+            g["routes"][key].get("strategy") == "reproduce",
         )
     except (
         RuntimeError,
@@ -714,6 +742,7 @@ def cycle(store, team, plan, contracts):
             or g["manifest"]["run"] != run
             or item.get("resolution")
             or g.get("progress_plan") != digest(contracts)
+            or key in workflow.schedule(g["items"], contracts["items"])["waiting"]
             or job.get("ticket") != ticket
             or (analysis_only and (job or item.get("owner") != role))
             or (
@@ -742,6 +771,7 @@ def cycle(store, team, plan, contracts):
             return "retry"
         recovered(g, role, now)
         if analysis_only:
+            g["routes"][key]["gap"] = True
             row["attempts"] = 2
             log(
                 g,
@@ -765,6 +795,7 @@ def cycle(store, team, plan, contracts):
                 ticket,
                 f"{model} verified {result['test']}: {reason}",
             )
+            g["workflow"] = workflow.schedule(g["items"], contracts["items"])
             return "accepted"
         if os.getenv("AYLLU_ADVANCED") != "1":
             # The same model would read the same evidence again.
@@ -793,7 +824,7 @@ def load_contracts(path, source, checkout):
     for rule in data["items"].values():
         if (
             not isinstance(rule, dict)
-            or set(rule) != {"task", "checks", "tests"}
+            or set(rule) - {"after", "minutes"} != {"task", "checks", "tests"}
             or any(
                 not isinstance(rule[k], list)
                 or not rule[k]

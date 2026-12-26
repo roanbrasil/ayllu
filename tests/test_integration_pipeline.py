@@ -355,11 +355,45 @@ class Pipeline(unittest.TestCase):
     def test_isolated_regression(self):
         self.assertEqual(self.diagnosis("count == 1"), ("isolated_failure", ["codex"]))
 
+    def test_repair_regression(self):
+        self.diagnosis("not open('sample.py').read().startswith('count = 2\\n')")
+        self.assertFalse(retry_pending(self.store, self.plan, self.ops))
+        self.assertTrue(retry_pending(self.store, self.plan, self.ops, True))
+
+        def generate(route, prompt):
+            self.assertIn("rejected_patch", prompt)
+            _, model, usage = self.reply(route, prompt)
+            return (
+                json.dumps({"plan": "Use float", "old": "1", "new": "2.0"}),
+                model,
+                usage,
+            )
+
+        self.gen.side_effect = generate
+        self.assertEqual(
+            retry(self.store, self.branch, self.plan, self.ops, True), "draft"
+        )
+        self.assertEqual(self.build(), "idle")
+        with self.store.transaction() as g:
+            work = g["items"]["idea-a"]["work"]
+            transition(
+                g,
+                "codex",
+                "verify",
+                "idea-a",
+                g["revision"],
+                work["ticket"],
+                "reviewed",
+            )
+        self.assertEqual(self.build(), "candidate")
+
     def test_combination_regression(self):
         self.assertEqual(
             self.diagnosis("count + other < 6"),
             ("combination_only", ["codex", "claude"]),
         )
+
+        self.assertFalse(retry_pending(self.store, self.plan, self.ops, True))
 
     def test_existing_failure(self):
         self.assertEqual(self.diagnosis("False"), ("base_failed", []))

@@ -92,6 +92,9 @@ def run(args, store, parser):
             )
 
         contracts = load_contracts(args.progress_plan, source, Path(g["project"]))
+        from ayllu_core.coordination.workflow import schedule
+
+        schedule(g["items"], contracts["items"])
     scope = None
     if getattr(args, "assignment_plan", None):
         from ayllu_core.coordination.scoped import execute_one, interrupted, load_scope
@@ -234,19 +237,26 @@ def run(args, store, parser):
                             ),
                         )
                     if (
-                        getattr(args, "retry_overlap", False)
-                        and implementation
+                        implementation
                         and future is None
                         and result == "review_requested"
-                        and integration.retry_pending(store, implementation, operations)
                     ):
-                        future = executor.submit(
-                            integration.retry,
-                            store,
-                            args.branch,
-                            implementation,
-                            operations,
-                        )
+                        for flag, regression in (
+                            ("retry_overlap", False),
+                            ("repair_regressions", True),
+                        ):
+                            if getattr(args, flag, False) and integration.retry_pending(
+                                store, implementation, operations, regression
+                            ):
+                                future = executor.submit(
+                                    integration.retry,
+                                    store,
+                                    args.branch,
+                                    implementation,
+                                    operations,
+                                    regression,
+                                )
+                                break
                     if (
                         implementation
                         and future is None
