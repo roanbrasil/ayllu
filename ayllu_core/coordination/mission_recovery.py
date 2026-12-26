@@ -10,7 +10,7 @@ from pathlib import Path
 from ayllu_core.collaboration.workspace import git
 from ayllu_core.coordination import operations
 from ayllu_core.coordination.candidate import isolate, pin
-from ayllu_core.coordination.goals import REVIEWERS, digest, log
+from ayllu_core.coordination.goals import REVIEWERS, digest, jury, log
 from ayllu_core.runtime.workers import paused
 
 
@@ -56,6 +56,29 @@ def prepare(store, branch, template):
         source = Path(g.get("development_project", g["project"]))
         base = operations.load_plan(template, source, source)["base"]
         head = select(source, branch, base)
+        batch = g.get("integration", {})
+        if (
+            batch.get("commit")
+            and batch["commit"] == g.get("isolated_commit")
+            and head == batch["base"]
+            and branch == batch["branch"]
+        ):
+            if not g["clean"] or g["commit"] != batch["commit"]:
+                raise ValueError("Integrated candidate changed")
+            path, plan = plan_for(store, source, template, batch["commit"])
+            return Path(g["project"]), path, plan
+        if batch.get("commit") and batch["commit"] == g.get("isolated_commit"):
+            # The private commit may not exist in the development clone yet.
+            candidate = batch["commit"]
+            if subprocess.run(
+                ["git", "merge-base", "--is-ancestor", candidate, head],
+                cwd=source,
+                capture_output=True,
+                check=False,
+            ).returncode:
+                raise ActiveWork(
+                    "Preserve the private candidate until the branch includes it"
+                )
         if (
             g.get("isolated_commit")
             and select(source, branch, g["isolated_commit"]) != head
@@ -136,11 +159,11 @@ def distribute(store, team, head, run_id):
                         f"Independently review {key} after {owner} submits evidence.",
                     )
                 )
-        for agent in REVIEWERS:
+        for agent in jury(g):
             messages.append(
                 (
                     agent,
-                    "Independently review candidate evidence. Preserve required gates."
+                    f"Independently review {head[:12]} and submit a new recommendation. Vote only after all gates pass."
                     if passed
                     else "Validation failed. Inspect failed checks before review.",
                 )

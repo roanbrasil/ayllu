@@ -67,6 +67,8 @@ def run(args, store, parser):
                 "Checks plan is writable by group or others. Review it and remove those write permissions"
             )
 
+    from ayllu_core.coordination import integration
+
     implementation = None
     if getattr(args, "implementation_plan", None):
         from ayllu_core.coordination.implementation import (
@@ -102,6 +104,8 @@ def run(args, store, parser):
     signal.signal(signal.SIGTERM, shutdown)
     with store.path.with_suffix(".recovery").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with store.transaction() as current:
+            integration.recover_interrupted(current)
         team = Team("kafka", args.room, "langchain")
         child = None
         active = None
@@ -212,6 +216,20 @@ def run(args, store, parser):
                         ) as exc:
                             print("Executor error", type(exc).__name__, flush=True)
                         future = None
+                    if (
+                        getattr(args, "integrate_reviewed", False)
+                        and implementation
+                        and future is None
+                        and result == "review_requested"
+                        and integration.pending(store, implementation, operations)
+                    ):
+                        future = executor.submit(
+                            integration.integrate,
+                            store,
+                            args.branch,
+                            implementation,
+                            operations,
+                        )
                     if (
                         implementation
                         and future is None

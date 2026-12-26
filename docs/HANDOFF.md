@@ -554,3 +554,40 @@ Compare the patch with draft_base and draft_digest from goal_status. Use
 roadmap_work with the current revision, ticket, evidence and verify or return.
 Verification rechecks the patch digest. Integration, candidate validation
 and final votes remain separate. A verified draft alone cannot close an item.
+
+## Integrate reviewed drafts into a private candidate
+
+Add `--integrate-reviewed` to the Guardian invocation that already uses
+`--implementation-plan` and `--follow-branch`. The Guardian user needs a Git
+commit identity. Only enable this for trusted repositories and commands.
+Check processes inherit the Guardian's host permissions. Use an isolated test
+runner for untrusted code.
+
+One implementation plan defines one batch. Every listed job must have an
+independently verified local draft on the same pinned commit. The Guardian
+waits for other active work and ballots. It checks the patch digests and
+combines the batch in a temporary clone. Two edits to the same file count as
+a conflict even when their lines differ. A successful batch must pass all
+item checks and the operations suite together without modifying the tree.
+
+**Monitor → Assignment progress and escalation** shows batch status, patch
+count and commit. Inspect local logs under
+`.state/goals/integrations/<id>/`. Numbered logs follow implementation jobs
+then operations jobs in plan order. Conflict, altered artifacts, failed
+checks, stale results and interrupted runs leave the original candidate in
+place. Inspect the batch before authorizing a revised plan. Restarting alone
+does not retry the identical batch.
+
+On success the Guardian selects a clean private checkout, starts a fresh
+round and runs normal validation again. Previous approvals and test results
+cannot authorize this commit. The current jury receives new review requests
+after validation. Plans pinned to another SHA must be renewed for further
+automated work.
+
+The source branch stays unchanged. The private checkout has no origin remote.
+Use the mission's project path and integration commit to inspect or fetch the
+candidate locally. For example, from the development repository run
+`git fetch --no-tags /absolute/path/to/private/checkout HEAD` and
+`git diff HEAD FETCH_HEAD`. Publishing or merging remains a separate decision.
+If the source branch advances independently, branch tracking waits until
+that branch contains the private commit. Preserve the private checkout.
