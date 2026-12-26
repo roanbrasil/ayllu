@@ -117,7 +117,7 @@ def inspect_run(g, repo, plan, *, verify_checkout=True):
         log(g, "chair", "quarantine", manifest["run"], error)
 
 
-def isolate(store, goal, commit):
+def isolate(store, goal, commit, *, clone_source=None):
     """Select an operator-approved local Git object without moving the source HEAD."""
     import re
     import tempfile
@@ -129,7 +129,7 @@ def isolate(store, goal, commit):
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit):
         raise ValueError("Use the full lowercase commit SHA")
     source = Path(goal.get("development_project", goal["project"]))
-    if git(source, "cat-file", "-t", commit) != "commit":
+    if git(clone_source or source, "cat-file", "-t", commit) != "commit":
         raise ValueError("Select a local commit")
     if goal.get("isolated_commit") == commit:
         if goal["commit"] != commit or not goal["clean"]:
@@ -152,12 +152,14 @@ def isolate(store, goal, commit):
                 "--quiet",
                 "--no-checkout",
                 "--no-hardlinks",
-                str(source),
+                str(clone_source or source),
                 str(clone),
             ],
             check=True,
             timeout=180,
         )
+        if clone_source:
+            git(clone, "remote", "remove", "origin")
         git(clone, "checkout", "--quiet", "--detach", commit)
         if (
             git(clone, "status", "--porcelain")

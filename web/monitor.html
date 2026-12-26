@@ -190,6 +190,11 @@ function draw(d){
  const labels={validation_blocked:'Validation blocked',work_pending:'Evidence pending',ready_for_review:'Ready for review',ready_for_approval:'Ready for approval',production_ready:'Production ready'}
  const list=$('workProgress')
  list.replaceChildren()
+ if(p.integration){
+ const row=element(list,'p','')
+ const batch=p.integration
+ row.textContent=['Draft integration',batch.status,Object.keys(batch.parts).length+' patches',(batch.commit||batch.base).slice(0,12)].join(' · ')
+ }
  if(p.plan_reuse){
  const line=document.createElement('p')
  line.textContent='Reused plans: '+p.plan_reuse.hits+' · Estimated planner tokens avoided: '+p.plan_reuse.estimated_tokens

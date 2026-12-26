@@ -68,7 +68,14 @@ def main():
         type=Path,
         help="Run approved operational edits with local Qwen and request peer review",
     )
+    parser.add_argument(
+        "--integrate-reviewed",
+        action="store_true",
+        help="Build a private candidate after all authorized drafts pass peer review",
+    )
     args = parser.parse_args()
+    if args.integrate_reviewed and not args.implementation_plan:
+        parser.error("--integrate-reviewed requires --implementation-plan")
     if args.implementation_plan and not args.follow_branch:
         parser.error("--implementation-plan requires --follow-branch")
     if args.account_logins:
