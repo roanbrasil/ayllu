@@ -85,7 +85,7 @@ def pending(store, plan, operations):
         return bool(selected and g.get("integration", {}).get("id") != selected[0])
 
 
-def build(store, root, folder, plan, operations, parts, source):
+def build(store, root, folder, plan, operations, parts, source, conflict):
     base = plan["base"]
     git(
         source,
@@ -97,7 +97,7 @@ def build(store, root, folder, plan, operations, parts, source):
         str(root),
     )
     git(root, "checkout", "--quiet", "--detach", base)
-    touched = set()
+    touched = {}
     for key, part in parts.items():
         path = store.path.parent / "runs" / part["task"] / "change.patch"
         if not path.is_file() or path.is_symlink() or path.stat().st_size > 2**20:
@@ -106,27 +106,36 @@ def build(store, root, folder, plan, operations, parts, source):
         if hashlib.sha256(data).hexdigest() != part["sha256"]:
             return "invalid_patch", None
         name = plan["jobs"][key]["file"]
-        if name in touched:
-            return "conflict", None
-        touched.add(name)
+        prior = touched.setdefault(name, [])
+        before = git(root, "write-tree")
+        options = ["--3way"] if prior else []
         result = subprocess.run(
-            ["git", "apply", "--index", "-"],
+            ["git", "apply", "--index", *options, "-"],
             input=data,
             check=False,
             cwd=root,
             capture_output=True,
             timeout=30,
         )
-        if result.returncode:
+        if result.returncode or git(root, "write-tree") == before:
+            reason = (
+                "duplicate"
+                if not result.returncode
+                else ("overlap" if prior else "apply_failed")
+            )
+            conflict.update(reason=reason, items=[*prior, key], lead=part["reviewer"])
             return "conflict", None
         if (
-            set(
-                git(
-                    root, "diff", "--cached", "--no-renames", "--name-only", "-z", base
-                ).split("\0")[:-1]
-            )
-            != touched
+            git(root, "diff", "--cached", "--no-renames", "--name-only", "-z", before)
+            != name + "\0"
         ):
+            return "invalid_patch", None
+        prior.append(key)
+        if set(
+            git(
+                root, "diff", "--cached", "--no-renames", "--name-only", "-z", base
+            ).split("\0")[:-1]
+        ) != set(touched):
             return "invalid_patch", None
     git(
         root,
@@ -166,7 +175,10 @@ def integrate(store, branch, plan, operations):
         folder.mkdir(mode=0o700, parents=True)
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
             root = Path(tmp) / "candidate"
-            status, head = build(store, root, folder, plan, operations, parts, source)
+            conflict = {}
+            status, head = build(
+                store, root, folder, plan, operations, parts, source, conflict
+            )
             with store.transaction() as g:
                 if g.get("integration", {}).get("id") != key:
                     return "stale"
@@ -180,6 +192,18 @@ def integrate(store, branch, plan, operations):
                     g["integration"].update(commit=head, branch=branch)
                 g["integration"]["status"] = status
                 log(g, "chair", "integration", head or key, status)
+                if status == "conflict":
+                    g["integration"]["conflict"] = conflict
+                    for item in conflict["items"]:
+                        role = parts[item]["reviewer"]
+                        log(
+                            g,
+                            "chair",
+                            "conflict_resolution",
+                            item,
+                            f"{conflict['reason']} in batch {key[:12]}. Coordinate with lead {conflict['lead']} on a revised plan and repeat independent review.",
+                        )
+                        g["pending"][-1].update(target=role, item=item)
                 return status
     except (OSError, ValueError, subprocess.SubprocessError):
         with store.transaction() as g:

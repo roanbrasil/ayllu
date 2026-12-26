@@ -566,8 +566,13 @@ runner for untrusted code.
 One implementation plan defines one batch. Every listed job must have an
 independently verified local draft on the same pinned commit. The Guardian
 waits for other active work and ballots. It checks the patch digests and
-combines the batch in a temporary clone. Two edits to the same file count as
-a conflict even when their lines differ. A successful batch must pass all
+combines the batch in a temporary clone. For subsequent edits to one file,
+Git attempts a three-way merge against the reviewed base. A duplicate patch
+or unresolved overlap stops promotion. The monitor lists affected items and
+the reviewer of the incoming patch leads reconciliation. Each affected item
+gets one targeted notification per batch. Compare the local drafts, agree on
+a revised implementation plan and independently review replacement drafts.
+The Guardian never chooses a winning side. A successful batch must pass all
 item checks and the operations suite together without modifying the tree.
 
 **Monitor → Assignment progress and escalation** shows batch status, patch

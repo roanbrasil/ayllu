@@ -164,6 +164,71 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.build(), "conflict")
         self.assertEqual(self.build(), "idle")
 
+        with self.store.transaction() as g:
+            conflict = g["integration"]["conflict"]
+            self.assertEqual(conflict["reason"], "duplicate")
+            alerts = [
+                (e["target"], e["item"])
+                for e in g["pending"]
+                if e["action"] == "conflict_resolution"
+            ]
+            self.assertEqual(alerts, [("codex", "idea-a"), ("claude", "idea-b")])
+
+    def same_file(self, overlap):
+        (self.repo / "sample.py").write_text(
+            "count = 1\n" + "# spacer\n" * 10 + "other = 3\n"
+        )
+        git(self.repo, "commit", "-qam", "extend fixture")
+        self.base = git(self.repo, "rev-parse", "HEAD")
+        self.ops["base"] = self.plan["base"] = self.base
+        loop = json.loads(self.loop.read_text())
+        loop["tasks"]["unit"]["revision"] = fingerprint(self.repo)
+        self.loop.write_text(json.dumps(loop))
+        self.job["check"] = [
+            sys.executable,
+            "-c",
+            "assert 'count = 2' in open('sample.py').read()",
+        ]
+        expected = "count = 4" if overlap else "other = 4"
+        self.plan["jobs"]["idea-b"] = dict(
+            self.job,
+            owner="claude",
+            check=[
+                sys.executable,
+                "-c",
+                f"assert '{expected}' in open('sample.py').read()",
+            ],
+        )
+        with self.store.transaction() as g:
+            g["items"]["idea-b"] = {"text": self.job["goal"], "owner": "claude"}
+
+        def generate(route, prompt):
+            text, model, usage = self.reply(route, prompt)
+            if self.gen.call_count == 2:
+                text = json.dumps(
+                    {
+                        "plan": "Update second value",
+                        "old": "1" if overlap else "3",
+                        "new": "4",
+                    }
+                )
+            return text, model, usage
+
+        self.gen.side_effect = generate
+        self.stage()
+
+    def test_disjoint_same_file(self):
+        self.same_file(False)
+        self.assertEqual(self.build(), "candidate")
+        self.assertFalse(git(self.repo, "status", "--porcelain"))
+
+    def test_overlap(self):
+        self.same_file(True)
+        self.assertEqual(self.build(), "conflict")
+        with self.store.transaction() as g:
+            self.assertEqual(g["integration"]["conflict"]["reason"], "overlap")
+            self.assertEqual(g["commit"], self.base)
+
     def test_regression(self):
         self.ops["jobs"]["regression"]["check"][-1] = "raise SystemExit(1)"
         self.stage()
