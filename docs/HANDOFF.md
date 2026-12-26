@@ -738,3 +738,9 @@ results, pending IDs, dissent, review and resolution digests. Recompute
 removing that field. This supports comparison of snapshots without exposing
 private reasoning. It does not authenticate the file or authorize deployment.
 Missions without a configured quality policy retain their existing rules.
+
+### Rehearse a mission offline
+
+Run `./ayllu simulate` to test the coordination rules before enabling
+automation. See the [mission simulator guide](MISSION_SIMULATOR.md) for
+failure scenarios, JSON replay and a local HTML timeline.
