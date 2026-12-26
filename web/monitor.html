@@ -193,7 +193,7 @@ function draw(d){
  if(p.integration){
  const row=element(list,'p','')
  const batch=p.integration
- row.textContent=['Draft integration',batch.status,Object.keys(batch.parts).length+' patches',(batch.commit||batch.base).slice(0,12)].join(' · ')
+ row.textContent=['Draft integration',batch.conflict ? [batch.status,batch.conflict.reason,'Lead '+batch.conflict.lead,batch.conflict.items.join(', '),'Revise plan and review again'].join(' · ') : batch.status,Object.keys(batch.parts).length+' patches',(batch.commit||batch.base).slice(0,12)].join(' · ')
  }
  if(p.plan_reuse){
  const line=document.createElement('p')
