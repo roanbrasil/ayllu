@@ -610,3 +610,25 @@ candidate locally. For example, from the development repository run
 `git diff HEAD FETCH_HEAD`. Publishing or merging remains a separate decision.
 If the source branch advances independently, branch tracking waits until
 that branch contains the private commit. Preserve the private checkout.
+
+### Diagnose a failed integration check
+
+Add `--diagnose-regressions` alongside `--integrate-reviewed` only for
+repeatable checks with isolated dependencies. A temporary Git clone isolates
+files. Commands can still affect external services. The option defaults off.
+
+The Guardian replays the first failing check on the combined commit, then
+on the base for an operations check or the required draft for an item check.
+If the control passes, it adds each remaining patch separately to that
+control. Up to six such comparisons run, each in a fresh clone. Larger sets
+stop after the controls. Each of the eight possible extra commands gets
+the shorter of 60 seconds and its original timeout.
+
+The monitor shows the zero-based check number and affected owners.
+A targeted review request means the failure reproduced under those
+conditions. A combination-only result does not identify a minimal failing
+subset. Base failures, inconsistent replays and inconclusive probes require
+inspection without assigning blame. No probe promotes a candidate or
+requests model inference. Inspect local `probe-*.log` files in the batch
+directory. Numbered probes follow sorted item IDs excluding the required
+draft. A revised plan and independent review remain necessary.

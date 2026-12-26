@@ -85,7 +85,7 @@ def pending(store, plan, operations):
         return bool(selected and g.get("integration", {}).get("id") != selected[0])
 
 
-def build(store, root, folder, plan, operations, parts, source, conflict):
+def assemble(store, root, plan, parts, source, conflict):
     base = plan["base"]
     git(
         source,
@@ -97,6 +97,8 @@ def build(store, root, folder, plan, operations, parts, source, conflict):
         str(root),
     )
     git(root, "checkout", "--quiet", "--detach", base)
+    if not parts:
+        return "assembled", base
     touched = {}
     for key, part in parts.items():
         path = store.path.parent / "runs" / part["task"] / "change.patch"
@@ -143,19 +145,108 @@ def build(store, root, folder, plan, operations, parts, source, conflict):
         "-qm",
         "Integrate reviewed mission drafts",
     )
-    head = git(root, "rev-parse", "HEAD")
+    return "assembled", git(root, "rev-parse", "HEAD")
+
+
+def diagnose(store, root, folder, plan, parts, source, job, index, head):
+    """Replay one failed check in clean clones. Never promote a probe."""
+    base = plan["base"]
+    keys = list(plan["jobs"])
+    required = keys[index] if index < len(keys) else None
+    control = {required: parts[required]} if required else {}
+    others = [k for k in parts if k != required]
+    report = {"check": index, "reason": "inconclusive", "items": [], "probes": {}}
+
+    def probe(label, subset):
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            clone = Path(tmp) / "probe"
+            if subset is None:
+                git(
+                    root,
+                    "clone",
+                    "--quiet",
+                    "--no-hardlinks",
+                    "--no-checkout",
+                    str(root),
+                    str(clone),
+                )
+                git(clone, "checkout", "--quiet", "--detach", head)
+                sha = head
+            else:
+                result, sha = assemble(store, clone, plan, subset, source, {})
+                if result != "assembled":
+                    return result
+            cmd = [sha if arg == base else arg for arg in job["check"]]
+            outcome = check(
+                clone, cmd, min(60, job["timeout"]), folder / f"probe-{label}.log"
+            )
+            if git(clone, "rev-parse", "HEAD") != sha or git(
+                clone, "status", "--porcelain"
+            ):
+                outcome = "modified"
+            report["probes"][label] = outcome
+            return outcome
+
+    repeat = probe("combined", None)
+    if repeat != "failed":
+        if repeat == "passed":
+            report["reason"] = "not_reproduced"
+        return report
+    baseline = probe("control", control)
+    if baseline != "passed":
+        if baseline == "failed":
+            report["reason"] = "item_check_failed" if required else "base_failed"
+            report["items"] = list(control)
+        return report
+    if not others or len(others) > 6:
+        return report
+    failures = []
+    for i, key in enumerate(others):
+        outcome = probe(str(i), {**control, key: parts[key]})
+        if outcome == "failed":
+            failures.append(key)
+        elif outcome != "passed":
+            return report
+    if not failures and len(others) == 1:
+        report["reason"] = "not_reproduced"
+        return report
+    report["reason"] = (
+        ("interaction" if required else "isolated_failure")
+        if failures
+        else "combination_only"
+    )
+    report["items"] = [*control, *failures] if failures else list(parts)
+    return report
+
+
+def build(
+    store, root, folder, plan, operations, parts, source, conflict, diagnosis=None
+):
+    base = plan["base"]
+    status, head = assemble(store, root, plan, parts, source, conflict)
+    if status != "assembled":
+        return status, None
     jobs = [*plan["jobs"].values(), *operations["jobs"].values()]
     for index, job in enumerate(jobs):
         cmd = [head if arg == base else arg for arg in job["check"]]
         status = check(root, cmd, job["timeout"], folder / f"{index}.log")
         if status != "passed":
+            if (
+                diagnosis is not None
+                and status == "failed"
+                and git(root, "rev-parse", "HEAD") == head
+                and not git(root, "status", "--porcelain")
+            ):
+                diagnosis.update(
+                    diagnose(store, root, folder, plan, parts, source, job, index, head)
+                )
             return "regression_failed", None
         if git(root, "rev-parse", "HEAD") != head or git(root, "status", "--porcelain"):
             return "modified", None
     return "candidate", head
 
 
-def integrate(store, branch, plan, operations):
+def integrate(store, branch, plan, operations, diagnose_regressions=False):
     with store.transaction() as g:
         selected = batch(g, plan, operations)
         if not selected or g.get("integration", {}).get("id") == selected[0]:
@@ -176,8 +267,17 @@ def integrate(store, branch, plan, operations):
         with tempfile.TemporaryDirectory(dir=folder) as tmp:
             root = Path(tmp) / "candidate"
             conflict = {}
+            diagnosis = {} if diagnose_regressions else None
             status, head = build(
-                store, root, folder, plan, operations, parts, source, conflict
+                store,
+                root,
+                folder,
+                plan,
+                operations,
+                parts,
+                source,
+                conflict,
+                diagnosis,
             )
             with store.transaction() as g:
                 if g.get("integration", {}).get("id") != key:
@@ -192,6 +292,19 @@ def integrate(store, branch, plan, operations):
                     g["integration"].update(commit=head, branch=branch)
                 g["integration"]["status"] = status
                 log(g, "chair", "integration", head or key, status)
+                if status == "regression_failed" and diagnosis:
+                    g["integration"]["diagnosis"] = diagnosis
+                    for item in diagnosis["items"]:
+                        log(
+                            g,
+                            "chair",
+                            "regression_review",
+                            item,
+                            f"Check {diagnosis['check']} · {diagnosis['reason']} · inspect batch {key[:12]} and revise the plan before review.",
+                        )
+                        g["pending"][-1].update(
+                            target=parts[item]["reviewer"], item=item
+                        )
                 if status == "conflict":
                     g["integration"]["conflict"] = conflict
                     for item in conflict["items"]:

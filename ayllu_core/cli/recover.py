@@ -229,6 +229,9 @@ def run(args, store, parser):
                             args.branch,
                             implementation,
                             operations,
+                            diagnose_regressions=getattr(
+                                args, "diagnose_regressions", False
+                            ),
                         )
                     if (
                         getattr(args, "retry_overlap", False)
