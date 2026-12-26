@@ -193,6 +193,12 @@ function draw(d){
  if(p.integration){
  const row=element(list,'p','')
  const batch=p.integration
+ const diagnosis=batch.diagnosis
+ if(diagnosis){
+ const descriptions={isolated_failure:'Failure reproduced with individual edits',interaction:'Item check failed with another edit',combination_only:'Failure seen only in the combined batch',base_failed:'Base also failed · inspect baseline',item_check_failed:'Item check failed on its own draft',not_reproduced:'Inconsistent results · check for flakiness',inconclusive:'Insufficient evidence · inspect local logs'}
+ const detail=element(list,'p','')
+ detail.textContent=['Check #'+diagnosis.check,descriptions[diagnosis.reason],...diagnosis.items.map(item=>item+' → '+batch.parts[item].reviewer)].join(' · ')
+ }
  const guidance={interrupted:'Interrupted · inspect local evidence',reworking:'Local agent preparing a replacement',awaiting_review:'Replacement needs independent review',operator:'Retry stopped · inspect local evidence'}
  row.textContent=['Draft integration',batch.conflict ? [batch.status,batch.conflict.reason,'Lead '+batch.conflict.lead,batch.conflict.items.join(', '),guidance[batch.status]||'Revise plan and review again'].join(' · ') : batch.status,Object.keys(batch.parts).length+' patches',(batch.commit||batch.base).slice(0,12)].join(' · ')
  }

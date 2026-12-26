@@ -332,11 +332,60 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(retry(self.store, self.branch, self.plan, self.ops), "idle")
         self.assertEqual(self.gen.call_count, 2)
 
+    def diagnosis(self, assertion):
+        self.ops["jobs"]["regression"]["check"][-1] = (
+            "exec(open('sample.py').read()); assert " + assertion
+        )
+        self.same_file(False)
+        self.assertEqual(
+            integrate(self.store, self.branch, self.plan, self.ops, True),
+            "regression_failed",
+        )
+        self.assertEqual(
+            integrate(self.store, self.branch, self.plan, self.ops, True), "idle"
+        )
+        with self.store.transaction() as g:
+            self.assertEqual(g["commit"], self.base)
+            d = g["integration"]["diagnosis"]
+            targets = [
+                e["target"] for e in g["pending"] if e["action"] == "regression_review"
+            ]
+            return d["reason"], targets
+
+    def test_isolated_regression(self):
+        self.assertEqual(self.diagnosis("count == 1"), ("isolated_failure", ["codex"]))
+
+    def test_combination_regression(self):
+        self.assertEqual(
+            self.diagnosis("count + other < 6"),
+            ("combination_only", ["codex", "claude"]),
+        )
+
+    def test_existing_failure(self):
+        self.assertEqual(self.diagnosis("False"), ("base_failed", []))
+
+    def test_inconsistent_replay(self):
+        self.stage()
+        with patch(
+            "ayllu_core.coordination.integration.check",
+            side_effect=["passed", "failed", "passed"],
+        ):
+            self.assertEqual(
+                integrate(self.store, self.branch, self.plan, self.ops, True),
+                "regression_failed",
+            )
+        with self.store.transaction() as g:
+            self.assertEqual(g["integration"]["diagnosis"]["reason"], "not_reproduced")
+            self.assertFalse(
+                any(e["action"] == "regression_review" for e in g["pending"])
+            )
+
     def test_regression(self):
         self.ops["jobs"]["regression"]["check"][-1] = "raise SystemExit(1)"
         self.stage()
         self.assertEqual(self.build(), "regression_failed")
         with self.store.transaction() as g:
+            self.assertNotIn("diagnosis", g["integration"])
             self.assertEqual(g["round"], self.epoch)
             self.assertEqual(g["commit"], self.base)
 

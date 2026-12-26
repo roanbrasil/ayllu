@@ -78,7 +78,14 @@ def main():
         action="store_true",
         help="Allow one local redraft per overlapping implementation job",
     )
+    parser.add_argument(
+        "--diagnose-regressions",
+        action="store_true",
+        help="Replay a failed trusted check in up to eight private clones",
+    )
     args = parser.parse_args()
+    if args.diagnose_regressions and not args.integrate_reviewed:
+        parser.error("--diagnose-regressions requires --integrate-reviewed")
     if args.retry_overlap and not args.integrate_reviewed:
         parser.error("--retry-overlap requires --integrate-reviewed")
     if args.integrate_reviewed and not args.implementation_plan:
