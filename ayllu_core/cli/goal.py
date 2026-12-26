@@ -215,6 +215,16 @@ def main(argv=None, *, root=STATE):
     for name in ("thread", "commit", "candidate-repo", "operations-plan"):
         pin.add_argument("--" + name, required=True)
     pin.add_argument("--room", default="kafka-demo")
+    from ayllu_core.coordination.release import CATEGORIES
+    from ayllu_core.coordination.release import configure as set_gates
+
+    gates = sub.add_parser(
+        "gates", help="Pin four required operations checks and reset jury approvals"
+    )
+    gates.add_argument("--thread", required=True)
+    gates.add_argument("--room", default="kafka-demo")
+    for category in sorted(CATEGORIES):
+        gates.add_argument("--" + category, required=True)
     for action in ("report", "next", "sync-issues"):
         p = sub.add_parser(action)
         p.add_argument("--thread", required=True)
@@ -270,6 +280,13 @@ def main(argv=None, *, root=STATE):
             return 0
 
         store = Goals(args.room, args.thread, root=root)
+        if args.action == "gates":
+            with store.transaction() as g:
+                set_gates(
+                    g, {category: getattr(args, category) for category in CATEGORIES}
+                )
+                print(json.dumps(g["quality_policy"], sort_keys=True))
+            return 0
         if args.action == "jury-policy":
             from ayllu_core.coordination.jury_policy import (
                 configure as configure_policy,

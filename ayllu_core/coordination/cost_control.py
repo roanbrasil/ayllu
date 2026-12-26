@@ -44,3 +44,19 @@ def deterministic(store, phase, count):
         skip = mode != "off" and (count == 1 or mode != "normal")
         record(g, mode, phase if skip else None)
         return skip
+
+
+def compress(items, mode):
+    """Only merge identical planner descriptions. Reviewer inputs stay complete."""
+    import json
+
+    representatives = {}
+    aliases = {}
+    for key, text in items.items():
+        aliases[key] = representatives.setdefault(text, key) if mode != "off" else key
+    unique = {key: items[key] for key in aliases.values()}
+
+    def size(data):
+        return len(json.dumps(data).encode())
+
+    return unique, aliases, {"baseline_bytes": size(items), "sent_bytes": size(unique)}

@@ -4,7 +4,9 @@ import json
 import re
 import subprocess
 
-from ayllu_core.coordination.goals import add_feature, view
+from ayllu_core.coordination.goals import add_feature, digest, view
+
+from .release import gates
 
 
 def fetch_issues(project, label):
@@ -103,6 +105,43 @@ def report(g):
         "approvals": [a for a in snapshot["reviewers"] if a in g["votes"]],
         "unanimous": all(a in g["votes"] for a in snapshot["reviewers"]),
     }
+    manifest = g.get("manifest") or {}
+    data.update(
+        round=g["round"],
+        mission=g["id"],
+        goal_digest=digest(g["prompt"]),
+        operations_checks=dict(
+            sorted((g.get("operations") or {}).get("checks", {}).items())
+        ),
+        dissent_digests={
+            k: digest([i.get("agent"), i.get("text"), i.get("reason")])
+            for k, i in sorted(items.items())
+            if i.get("kind") == "reject"
+        },
+        run=manifest.get("run"),
+        plan=manifest.get("plan"),
+        quality_gates=gates(g),
+        experience_stats=g.get("experience_stats", {}),
+        planner_context=g.get("planner_context", {}),
+        gate_checks=g.get("quality_policy", {}).get("checks", {}),
+        pending_items=sorted(k for k, v in items.items() if not v.get("resolution")),
+        resolution_digests={
+            k: digest(i["resolution"])
+            for k, i in sorted(items.items())
+            if i.get("resolution")
+        },
+        dissent={
+            k: i.get("owner", "team")
+            for k, i in sorted(items.items())
+            if i.get("kind") == "reject" and not i.get("resolution")
+        },
+        vote_digests={r: digest(g["votes"][r]) for r in data["approvals"]},
+        recommendation_digests={
+            r: digest(g["recommendations"][r]) for r in data["independent_reviews"]
+        },
+        decision="ready" if snapshot["status"] == "production_ready" else "hold",
+    )
+    data["snapshot_digest"] = digest(data)
     return data
 
 

@@ -119,8 +119,11 @@ def distribute(store, team, head, run_id):
             "blocked",
         ):
             return "incomplete"
+        from .release import gates, mediate
+
         passed = (
-            report["status"] == "passed"
+            all(v == "passed" for v in gates(g).values())
+            and report["status"] == "passed"
             and bool(g["checks"])
             and all(v == "passed" for v in g["checks"].values())
         )
@@ -135,6 +138,9 @@ def distribute(store, team, head, run_id):
                 or item.get("resolution")
                 or item.get("work")
             ):
+                continue
+            if item.get("kind") == "reject":
+                mediate(g, key)
                 continue
             owner = item.get("owner")
             if owner not in REVIEWERS or paused(owner):
