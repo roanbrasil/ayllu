@@ -190,6 +190,15 @@ function draw(d){
  const labels={validation_blocked:'Validation blocked',work_pending:'Evidence pending',ready_for_review:'Ready for review',ready_for_approval:'Ready for approval',production_ready:'Production ready'}
  const list=$('workProgress')
  list.replaceChildren()
+ for(const [category,status] of Object.entries(p.quality_gates||{})) element(list,'p','').textContent='Required check · '+category+' · '+status
+ if(p.experience_stats){
+ const e=p.experience_stats
+ element(list,'p','').textContent='Verified coverage · '+e.hits+' matches in '+e.queries+' searches · '+e.accepted+' independently accepted'
+ }
+ if(p.planner_context){
+ const c=p.planner_context
+ element(list,'p','').textContent='Last planning batch · '+c.sent_bytes+' of '+c.baseline_bytes+' description bytes sent'
+ }
  if(p.workflow?.critical_path.length){
  const w=p.workflow
  element(list,'p','').textContent='Critical path · '+w.critical_path.join(' → ')+' · '+w.minutes+' planned min'

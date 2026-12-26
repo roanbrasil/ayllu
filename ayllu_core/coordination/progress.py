@@ -15,7 +15,7 @@ from ayllu_core.coordination.goals import REVIEWERS, digest, log
 from ayllu_core.runtime.team import MODEL, POLICY
 from ayllu_core.runtime.workers import AGY_MODEL, invoke, paused
 
-from . import cost_control, plan_cache, workflow
+from . import cost_control, experience, plan_cache, workflow
 from .intelligence import learning, quality
 from .providers import COOLDOWNS, failed, locked_out, recovered, redirect
 from .routing import local_host, planner, review_tier
@@ -322,10 +322,12 @@ def plan_queue(store, team, plan, contracts=None):
             "conserve",
         )
         permission = plan_cache.permission()
+        memory_scope = experience.scope(g)
         contexts = {
             k: digest(
                 [
                     permission,
+                    memory_scope,
                     g["project"],
                     g["id"],
                     g["commit"],
@@ -333,7 +335,7 @@ def plan_queue(store, team, plan, contracts=None):
                     (contracts or {}).get("items", {}).get(k),
                 ]
             )
-            if permission or mode != "off"
+            if permission or memory_scope or mode != "off"
             else None
             for k in items
         }
@@ -376,6 +378,8 @@ def plan_queue(store, team, plan, contracts=None):
                         "context": contexts[key],
                     }
                 return
+    if missing and memory_scope:
+        experience.reuse(store, g, missing, contracts, contexts)
     if not missing:
         return
     names = list(plan["jobs"])
@@ -409,13 +413,19 @@ def plan_queue(store, team, plan, contracts=None):
                             "context": contexts[k],
                         }
                     return
-        choice = propose(store, team, missing, names, model, measurement)
+        unique, aliases, sizes = cost_control.compress(missing, mode)
+        proposals = propose(store, team, unique, names, model, measurement)
+        choice = {key: proposals.get(alias) for key, alias in aliases.items()}
+        if mode != "off":
+            measurement["context"] = sizes
 
     except (ValueError, KeyError, httpx.HTTPError, OSError, TypeError):
         choice, failed = {}, True
     with store.transaction() as g:
         if not ready(g, plan) or g["manifest"]["run"] != run:
             return
+        if measurement.get("context"):
+            g["planner_context"] = measurement["context"]
         if permission and contracts and g.get("progress_plan") != digest(contracts):
             return
         if any(
@@ -795,6 +805,9 @@ def cycle(store, team, plan, contracts):
                 ticket,
                 f"{model} verified {result['test']}: {reason}",
             )
+            if g.get("coverage", {}).get(key, {}).get("source") == "verified-memory":
+                g["experience_stats"]["accepted"] += 1
+            experience.remember(g, key, contracts["items"][key])
             g["workflow"] = workflow.schedule(g["items"], contracts["items"])
             return "accepted"
         if os.getenv("AYLLU_ADVANCED") != "1":

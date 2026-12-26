@@ -680,3 +680,61 @@ peers with a matching skill for the item kind take priority. The router
 considers workload among matches and falls back to available peers if no
 skill matches. The history records the choice. A handoff never transfers a
 vote or changes jury membership.
+
+### Reuse independently verified coverage
+
+Set `AYLLU_VERIFIED_MEMORY=1` and a nonempty `AYLLU_PERMISSION_SCOPE` in the
+Guardian environment. Use a distinct scope for each access boundary. Ollama
+on loopback must have the embedding model selected by `AYLLU_EMBED`
+(default `bge-m3`). Keep this option off when task descriptions cannot be
+sent to a local embedding service. Embedding work is outside the generation
+token meter. The planner considers at most one embedding batch per cycle.
+
+After a successful independent evidence review, the mission retains a
+reference to the source item, its resolution digest and its coverage shape.
+At most 32 references are retained. Reuse requires a current resolution,
+identical check and test sets, the same project, mission, commit, validation
+run, permission scope and embedding model name, and cosine similarity of at
+least 0.92. References expire after an hour. An unavailable embedding service
+falls back to ordinary planning. The destination still requires fresh
+evidence and independent approval. No model reply, patch or vote is reused.
+
+With `AYLLU_COST_CONTROL=1`, direct contract coverage takes precedence.
+Identical descriptions still requiring a planner share one prompt entry.
+The monitor compares serialized description bytes before and after
+deduplication. This is a context measurement. Actual generation usage
+remains in the mission budget. Use `AYLLU_ADAPTIVE_ROUTING=1` for the
+existing task complexity and pressure controls. The report counts successful
+embedding queries, hits and subsequent independent acceptances. Pending hits
+can still receive a verdict later.
+
+### Pin mandatory operations checks
+
+Run this once after validating a pinned operations plan. Replace all four
+example job names with distinct checks in that plan.
+
+```bash
+./ayllu goal gates --thread chaski-lab \
+  --quality unit --performance bench --compatibility sdk --security access
+./ayllu goal report --thread chaski-lab --format json
+```
+
+Changing the policy clears recommendations and votes. Repeating identical
+settings preserves them. Reconfigure after changing the candidate or plan.
+Missing, stale or failed required checks block approval. A check name only
+identifies an operator-selected job. Review the command and its thresholds
+before pinning it. Existing private maintainer sign-off remains mandatory.
+
+A rejection opens a blocking item. The chair requests independent review
+and checks again during Guardian distribution after 15 minutes. It asks at
+most two distinct peers per objection and candidate run, then escalates to
+the operator. An unavailable pool can trigger earlier escalation. A timeout
+cannot close dissent. A different reviewer must explicitly resolve the item
+with a reason and the jury must review and vote again.
+
+The report includes the decision, mission ID, candidate, round, operation
+results, pending IDs, dissent, review and resolution digests. Recompute
+`snapshot_digest` with the Ayllu `digest` function on the JSON object after
+removing that field. This supports comparison of snapshots without exposing
+private reasoning. It does not authenticate the file or authorize deployment.
+Missions without a configured quality policy retain their existing rules.

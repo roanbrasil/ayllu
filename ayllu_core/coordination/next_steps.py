@@ -7,6 +7,7 @@ def next_steps(g):
     import time
 
     from .progress import timeline
+    from .release import gates
 
     snapshot = view(g)
     commit = g.get("commit", "")
@@ -133,6 +134,9 @@ def next_steps(g):
         else "production_ready"
     )
     return {
+        "quality_gates": gates(g),
+        "experience_stats": g.get("experience_stats"),
+        "planner_context": g.get("planner_context"),
         "integration": g.get("integration"),
         "workflow": g.get("workflow"),
         "plan_reuse": g.get("plan_reuse"),

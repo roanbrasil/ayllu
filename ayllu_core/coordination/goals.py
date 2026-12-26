@@ -237,8 +237,33 @@ def sync(g, revision, clean, loop):
 def blockers(g):
     from ayllu_core.coordination.candidate import fault
 
+    from .release import gates
+
     reason = fault(g)
     missing = ["Operator: " + reason] if reason else []
+    missing.extend(
+        f"Quality gate {k} {v}" for k, v in gates(g).items() if v != "passed"
+    )
+    if g.get("quality_policy") and g.get("manifest"):
+        for role in jury(g):
+            for field in ("votes", "recommendations"):
+                if role not in g[field]:
+                    continue
+                record = g[field][role]
+                if (
+                    not isinstance(record, dict)
+                    or record.get("agent") != role
+                    or record.get("commit") != g["commit"]
+                    or record.get("run") != g["manifest"]["run"]
+                    or (
+                        field == "votes"
+                        and (
+                            record.get("round") != g["round"]
+                            or record.get("revision") != g["revision"]
+                        )
+                    )
+                ):
+                    missing.append(f"Stale {field} for {role}")
     if not g["live"]:
         missing.append("Waiting for current validation worker")
     if not g["clean"]:
@@ -344,6 +369,7 @@ def view(g):
                 "pending",
                 "attempts",
                 "executions",
+                "experience",
                 "conflict_attempts",
             )
         },
@@ -411,6 +437,10 @@ def update(
         raise ValueError("Unsupported action for this role")
     g["errors"].pop(agent, None)
     log(g, agent, action, (item + " " if item else "") + text, reason)
+    if action == "reject":
+        from .release import mediate
+
+        mediate(g, item)
 
 
 class Goals:
