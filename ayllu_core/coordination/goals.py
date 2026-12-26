@@ -343,6 +343,7 @@ def view(g):
                 "pending",
                 "attempts",
                 "executions",
+                "conflict_attempts",
             )
         },
         "jury_change_count": len(g.get("jury_changes", [])),

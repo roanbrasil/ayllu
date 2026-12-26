@@ -8,7 +8,13 @@ from ayllu_core.collaboration.workspace import git
 from ayllu_core.coordination.assignments import transition
 from ayllu_core.coordination.candidate import pin
 from ayllu_core.coordination.goals import digest
-from ayllu_core.coordination.integration import integrate, pending, recover_interrupted
+from ayllu_core.coordination.integration import (
+    integrate,
+    pending,
+    recover_interrupted,
+    retry,
+    retry_pending,
+)
 from ayllu_core.coordination.mission_recovery import ActiveWork, distribute, prepare
 from tests import test_implementation
 
@@ -189,7 +195,7 @@ class Pipeline(unittest.TestCase):
             "-c",
             "assert 'count = 2' in open('sample.py').read()",
         ]
-        expected = "count = 4" if overlap else "other = 4"
+        expected = "= 4" if overlap else "other = 4"
         self.plan["jobs"]["idea-b"] = dict(
             self.job,
             owner="claude",
@@ -228,6 +234,103 @@ class Pipeline(unittest.TestCase):
         with self.store.transaction() as g:
             self.assertEqual(g["integration"]["conflict"]["reason"], "overlap")
             self.assertEqual(g["commit"], self.base)
+
+    def redraft(self, old):
+        self.same_file(True)
+        self.assertEqual(self.build(), "conflict")
+        self.assertTrue(retry_pending(self.store, self.plan, self.ops))
+
+        def generate(route, prompt):
+            self.assertIn("+count = 2", prompt)
+            _, model, usage = self.reply(route, prompt)
+            return (
+                json.dumps({"plan": "Try another edit", "old": old, "new": "4"}),
+                model,
+                usage,
+            )
+
+        self.gen.side_effect = generate
+        return retry(self.store, self.branch, self.plan, self.ops)
+
+    def test_retry_requires_fresh_review(self):
+        self.assertEqual(self.redraft("3"), "draft")
+        self.assertEqual(self.build(), "idle")
+        with self.store.transaction() as g:
+            self.assertEqual(g["items"]["idea-a"]["work"]["status"], "reviewed")
+            work = g["items"]["idea-b"]["work"]
+            self.assertEqual(work["status"], "draft")
+            self.assertEqual(work["validator"], "claude")
+            self.assertEqual(g["token_budget"]["spent"], 240)
+            transition(
+                g,
+                "claude",
+                "verify",
+                "idea-b",
+                g["revision"],
+                work["ticket"],
+                "verified again",
+            )
+        self.assertEqual(self.build(), "candidate")
+
+    def test_retry_identical_stops(self):
+        self.assertEqual(self.redraft("1"), "failed")
+        self.assertEqual(retry(self.store, self.branch, self.plan, self.ops), "idle")
+        self.assertEqual(self.gen.call_count, 3)
+        with self.store.transaction() as g:
+            self.assertEqual(g["integration"]["status"], "operator")
+
+    def test_second_overlap_exhausts_retry(self):
+        self.same_file(True)
+        self.assertEqual(self.build(), "conflict")
+
+        def generate(route, prompt):
+            _, model, usage = self.reply(route, prompt)
+            return (
+                json.dumps(
+                    {"plan": "Change count", "old": "1", "new": "4  # alternative"}
+                ),
+                model,
+                usage,
+            )
+
+        self.gen.side_effect = generate
+        self.assertEqual(retry(self.store, self.branch, self.plan, self.ops), "draft")
+        with self.store.transaction() as g:
+            work = g["items"]["idea-b"]["work"]
+            transition(
+                g,
+                "claude",
+                "verify",
+                "idea-b",
+                g["revision"],
+                work["ticket"],
+                "verified again",
+            )
+        self.assertEqual(self.build(), "conflict")
+        self.assertFalse(retry_pending(self.store, self.plan, self.ops))
+        self.assertEqual(retry(self.store, self.branch, self.plan, self.ops), "idle")
+        self.assertEqual(self.gen.call_count, 3)
+
+    def test_interrupted_retry_is_not_replayed(self):
+        self.same_file(True)
+        self.assertEqual(self.build(), "conflict")
+        self.gen.side_effect = SystemExit
+        with self.assertRaises(SystemExit):
+            retry(self.store, self.branch, self.plan, self.ops)
+        with self.store.transaction() as g:
+            recover_interrupted(g)
+            self.assertEqual(g["integration"]["status"], "interrupted")
+        self.assertEqual(retry(self.store, self.branch, self.plan, self.ops), "idle")
+        self.assertEqual(self.gen.call_count, 3)
+
+    def test_no_retry_without_budget(self):
+        self.same_file(True)
+        self.assertEqual(self.build(), "conflict")
+        with self.store.transaction() as g:
+            g["token_budget"]["limit"] = 0
+        self.assertFalse(retry_pending(self.store, self.plan, self.ops))
+        self.assertEqual(retry(self.store, self.branch, self.plan, self.ops), "idle")
+        self.assertEqual(self.gen.call_count, 2)
 
     def test_regression(self):
         self.ops["jobs"]["regression"]["check"][-1] = "raise SystemExit(1)"

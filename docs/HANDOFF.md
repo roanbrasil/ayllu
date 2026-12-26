@@ -575,6 +575,20 @@ a revised implementation plan and independently review replacement drafts.
 The Guardian never chooses a winning side. A successful batch must pass all
 item checks and the operations suite together without modifying the tree.
 
+For a single automatic retry, add `--retry-overlap` to the Guardian command
+with `--integrate-reviewed` and a trusted `--implementation-plan`. This is
+off by default. Only an overlap qualifies. Duplicate patches and failed
+initial applications still need inspection. The local model receives up to
+4096 bytes of prior peer diffs as data and edits the original file on the
+pinned base. The retry consumes the mission token budget.
+
+The Guardian archives the incoming approval locally and allows one retry
+per base, item and job definition, even across restarts. The peer draft
+remains reviewed. A changed replacement must pass its own check and receive
+a fresh independent review before combined testing. A failed or unchanged
+retry requires operator inspection. A second overlap on the same job needs
+a revised plan. Restarting the Guardian does not restore the allowance.
+
 **Monitor → Assignment progress and escalation** shows batch status, patch
 count and commit. Inspect local logs under
 `.state/goals/integrations/<id>/`. Numbered logs follow implementation jobs
