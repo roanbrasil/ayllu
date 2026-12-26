@@ -35,3 +35,7 @@ jobs:
           .venv/bin/python -m unittest discover
           PYTHONPATH=. .venv/bin/python scripts/draft-demo.py
           ./ayllu check --broker p2p
+      - name: Replay isolated mission drills
+        run: |
+          ./ayllu simulate --seed 17 --runs 2 --json "$RUNNER_TEMP/drills.json" --html "$RUNNER_TEMP/drills.html"
+          ./ayllu simulate --replay "$RUNNER_TEMP/drills.json"

@@ -27,6 +27,7 @@ COMMANDS = {
     "fleet": "coordination.fleet",
     "market": "coordination.market",
     "trial": "evaluation.trial",
+    "simulate": "evaluation.simulation.cli",
     "lab": "evaluation.lab",
     "smoke": "cli.smoke",
     "guardian": "cli.guardian",
