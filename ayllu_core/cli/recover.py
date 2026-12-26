@@ -67,6 +67,19 @@ def run(args, store, parser):
                 "Checks plan is writable by group or others. Review it and remove those write permissions"
             )
 
+    implementation = None
+    if getattr(args, "implementation_plan", None):
+        from ayllu_core.coordination.implementation import (
+            load_plan as load_implementation,
+        )
+        from ayllu_core.coordination.implementation import pending, run_next
+        from ayllu_core.coordination.progress import funded
+
+        if not funded(g):
+            parser.error("--implementation-plan requires a funded mission budget")
+        implementation = load_implementation(
+            args.implementation_plan, source, g["project"]
+        )
     contracts = None
     if getattr(args, "progress_plan", None):
         from ayllu_core.coordination.progress import cycle, funded, load_contracts
@@ -98,6 +111,7 @@ def run(args, store, parser):
         executor = ThreadPoolExecutor(max_workers=1)
         future = None
         progress_turn = True
+        implementation_turn = True
         try:
             while True:
                 if any(
@@ -198,6 +212,19 @@ def run(args, store, parser):
                         ) as exc:
                             print("Executor error", type(exc).__name__, flush=True)
                         future = None
+                    if (
+                        implementation
+                        and future is None
+                        and result == "review_requested"
+                        and pending(store, checkout, implementation)
+                    ):
+                        if implementation_turn or not (scope or contracts):
+                            future = executor.submit(
+                                run_next, store, checkout, implementation
+                            )
+                            implementation_turn = False
+                        else:
+                            implementation_turn = True
                     if scope and future is None and result == "review_requested":
                         with store.transaction() as current:
                             if any(
