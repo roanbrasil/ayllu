@@ -326,3 +326,63 @@ same finite domain used for scoring. Exhausting this domain is possible
 only because each grid task accepts integers from 0 through 127. Passing a
 sample can miss defects. These counts measure predicate comparisons and
 involve no new inference. They cannot establish release safety for arbitrary code.
+
+## Adaptive verification under a comparison budget (#119)
+
+Replay the archived juries locally. No broker, inference or mission access is needed.
+
+```sh
+./ayllu lab verification examples/lab/grid-113 \
+  --plan examples/lab/risk-plan.json \
+  --budget 800 --budget 4000 --budget 12800 > /tmp/verification.json
+./ayllu lab verification-replay examples/lab/grid-113 /tmp/verification.json
+```
+
+The default plan assigns half the cases to each tier using the same
+synthetic stratification as the risk experiment. The three caps above
+are the defaults. Supply up to twelve integers from 0 through 12,800.
+Each cap applies independently to each strategy and panel. The experiment
+also runs an uncapped sequential reference for each panel. The caps count
+candidate versus specification comparisons, excluding transformations,
+reporting, the reference run and other trials.
+
+The jury prioritizes work. The verifier decides each eligible case from
+the executable specification. Both initial approvals and rejections are
+eligible. A missing vote holds the task without consuming checks. A first
+counterexample ends verification immediately. Approval requires complete
+coverage. A task left unfinished at the cap stays deferred.
+
+| Strategy | How it spends the budget |
+| --- | --- |
+| sequential | Finish each task in ID order, testing inputs from 0 to 127. |
+| adaptive | Visit critical tasks first, then operational tasks. Within a tier, prioritize disagreements and break ties by task ID. Try up to eight inputs per task before resuming survivors in the same order. |
+| boundary | Use the adaptive schedule and try endpoints and neighbors of powers of two first. |
+| distinct | Also skip duplicate transformed values within each task. |
+
+The last optimization is exact here because both predicates depend solely
+on the same transformed integer. It cannot detect errors in the shared
+transformation. Do not apply this shortcut to stateful checks or candidates
+that also depend on the original input.
+
+### Mixed panel with the default plan
+
+| Strategy | Defects found at 800 | Deferred at 800 | Deferred at 4,000 | Checks to finish |
+| --- | ---: | ---: | ---: | ---: |
+| sequential | 6 | 89 | 43 | 6,993 |
+| adaptive | 34 | 65 | 32 | 6,993 |
+| boundary | 39 | 60 | 30 | 6,844 |
+| distinct | 39 | 60 | 21 | 5,875 |
+
+At 4,000 comparisons, distinct finished every critical case. All strategies
+eventually approved 50 valid tasks and rejected 50 defective ones. The
+1,118 comparisons saved by distinct represent 16.0% of the sequential
+count. This does not establish a wall-clock or token saving. These synthetic
+tasks share the scoring domain and have a complete executable specification.
+
+Read each panel's trials by strategy and budget. Compare deferred and
+missing counts alongside false decisions. Savings are null for incomplete
+trials. The largest cap includes the per-task trace, original jury verdict
+and first counterexample with its global comparison number. Every cap
+includes a trace digest. Replay recomputes the full report using the embedded
+plan and caps. It checks consistency, without authenticating the plan author.
+Keep the original plan and report digest separately for provenance.
