@@ -1,4 +1,4 @@
-"""Offline evidence and experiment commands. Only messages --live opens brokers."""
+"""Offline experiments by default. Explicit live commands contact brokers or models."""
 
 import argparse
 import json
@@ -28,6 +28,15 @@ def main():
     p.add_argument("file", type=Path)
     p.add_argument("--judge", choices=record.ROLES, required=True)
     p.add_argument("--supplement", type=Path)
+    p = sub.add_parser("live-panel", help="Run a subscription and Ollama review pilot")
+    p.add_argument("directory", type=Path)
+    p.add_argument("--live", action="store_true", required=True)
+    p.add_argument(
+        "--local-standby",
+        action="store_true",
+        help="Also evaluate a separate Llama panel if Codex is unavailable",
+    )
+    sub.add_parser("panel-replay").add_argument("directory", type=Path)
     sub.add_parser("demo")
     for cmd in ("freeze", "seal", "score"):
         p = sub.add_parser(cmd)
@@ -63,6 +72,14 @@ def main():
             result = patches.seal(args.directory, load(args.file))
         elif args.action == "score":
             result = patches.score(args.directory, load(args.file), args.digest)
+        elif args.action == "panel-replay":
+            from .live_panel import replay
+
+            result = replay(args.directory)
+        elif args.action == "live-panel":
+            from .live_panel import run
+
+            result = run(args.directory, args.local_standby)
         elif args.action == "demo":
             result = patches.demo()
         else:

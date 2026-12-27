@@ -1,6 +1,6 @@
 # Evaluation lab
 
-Run these commands from the Ayllu repository after installing the Python dependencies. All examples except the explicit live transport test work offline. None casts a ballot or authorizes deployment.
+Run these commands from the Ayllu repository after installing the Python dependencies. Only commands marked `--live` contact a broker or model. None casts a ballot or authorizes deployment.
 
 ## Replay a decision (#40)
 
@@ -107,3 +107,57 @@ The runner makes 24 serial local calls. It compares three Qwen seats with a pane
 | llama3.1:8b-instruct-q4_K_M | 4 | 2/3 | 296 | 28 | 65.71 | 6.67 |
 
 Both panels accepted the valid fix and rejected the two defects under unanimity. They consumed 702 and 708 tokens respectively for the three labelled patches. Repeat calls on the same three patches do not establish model superiority. Shared machine load and model loading dominate these timings. The included [paired results](../examples/lab/local-pilot.json) support offline replay.
+
+## Run a cross-provider pilot (#111)
+
+Use this command only when you want to spend local compute and subscription
+quota. Start Ollama with the Qwen and optional Llama tags listed below
+installed. Sign in to Codex with ChatGPT and Claude with a first-party
+Claude session. Use a new output directory for each run.
+
+```sh
+./ayllu lab live-panel --live --local-standby /tmp/ayllu-panel-01
+./ayllu lab panel-replay /tmp/ayllu-panel-01
+```
+
+The first command sends the four fixed Python snippets in one batch per
+seat, rotating their order. Each seat receives the same requirement without
+the oracle or other votes. The worker processes run in temporary directories
+with an environment allowlist excluding API keys. A failed login check
+prevents a model call. The experiment uses CLI subscription sessions and
+does not manage account spending settings. It is separate from the Guardian
+token budget. No task data from a live mission is used.
+
+A seat must return four booleans. A failed call leaves a missing seat.
+With `--local-standby`, only an unavailable or invalid Codex response
+triggers one attempt using Llama. The alternate panel has separate metrics.
+Even a successful alternate panel leaves the original panel incomplete.
+No result counts toward a mission quorum.
+
+The run saves each call summary and sealed vote before scoring. Replay checks
+the fixed files, prompt digests, order and seals and recomputes the metrics
+without inference. Keep the directory private. Digests support consistency
+checks and cannot authenticate the author.
+
+### Observed pilot
+
+| Seat | Correct on stable cases | False approvals | Reported input | Output | Elapsed ms |
+| --- | --- | --- | --- | --- | --- |
+| qwen3:4b-instruct-2507-q4_K_M | 3/3 | 0 | 162 | 7 | 137 |
+| Codex | unavailable | unknown | unknown | unknown | 517 |
+| llama3.1:8b-instruct-q4_K_M | 2/3 | 1 | 164 | 10 | 9755 |
+| claude-haiku-5-5 | 3/3 | 0 | 2 | 283 | 2838 |
+
+The Codex app server could not initialize on a read-only filesystem.
+Llama approved the strict inequality at the inclusive boundary. Both
+majority and unanimity on the alternate panel classified all three stable
+cases correctly. The alternating patch remained inconclusive. Qwen and
+Claude individually matched the panel. This pilot does not establish a
+quality gain, an equal-budget comparison or production readiness.
+
+Calls took 13,247 ms in total including startup and authentication.
+Claude also reported 3,743 cache-read and 5,427 cache-write input tokens.
+Those counters are recorded separately from the ordinary input total.
+Usage definitions differ across providers. Missing counts and unpriced
+calls are unknown. A dollar estimate requires operator-supplied local
+rates and does not represent a subscription invoice.
