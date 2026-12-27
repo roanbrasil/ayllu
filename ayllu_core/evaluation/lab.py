@@ -81,6 +81,19 @@ def main():
     p = sub.add_parser("patch-trials", help="Compare historical test orders offline")
     p.add_argument("file", type=Path)
     p.add_argument("--budget", type=int, choices=range(1, 7), default=6)
+    p = sub.add_parser(
+        "impact", help="Rank the pinned Python patch checks before opening evidence"
+    )
+    p.add_argument("project", choices=("ayllu", "chaski"))
+    p.add_argument("--repo", type=Path, required=True)
+    p.add_argument(
+        "--execute",
+        action="store_true",
+        help="Run selected pinned Python tests in temporary directories",
+    )
+    p.add_argument("--history", type=Path)
+    p.add_argument("--evidence", type=Path)
+    p.add_argument("--budget", type=int, choices=range(1, 7), default=6)
     sub.add_parser("demo")
     for cmd in ("freeze", "seal", "score"):
         p = sub.add_parser(cmd)
@@ -134,6 +147,32 @@ def main():
                 if args.plan and not isinstance(plan, dict):
                     parser.error("Expected a complete risk plan object")
                 result = verification.run(args.directory, plan, args.budget)
+        elif args.action == "impact":
+            from . import impact
+
+            plan = impact.plan(
+                args.repo, args.project, load(args.history) if args.history else {}
+            )
+            result = {
+                "simulation_only": True,
+                "plan": plan,
+                "plan_digest": record.digest(plan),
+                "selected": plan["order"][: args.budget],
+            }
+            if args.execute:
+                result["runs"] = impact.execute(args.repo, plan, args.budget)
+            if args.evidence:
+                evidence = load(args.evidence)
+                result["comparison"] = impact.evaluate(plan, evidence, args.budget)
+                if args.execute:
+                    for sha, run in result["runs"].items():
+                        if any(
+                            evidence[args.project][sha][k] != v
+                            for k, v in run["checks"].items()
+                        ):
+                            parser.error(
+                                "Observed checks disagree with archived evidence"
+                            )
         elif args.action in ("patch-capture", "patch-trials"):
             from . import patch_trials
 
