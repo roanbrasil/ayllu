@@ -72,6 +72,15 @@ def main():
     p = sub.add_parser("verification-replay", help="Recompute a verification report")
     p.add_argument("directory", type=Path)
     p.add_argument("report", type=Path)
+    p = sub.add_parser(
+        "patch-capture",
+        help="Execute pinned historical Python checks in temporary directories",
+    )
+    p.add_argument("--ayllu", type=Path, required=True)
+    p.add_argument("--chaski", type=Path, required=True)
+    p = sub.add_parser("patch-trials", help="Compare historical test orders offline")
+    p.add_argument("file", type=Path)
+    p.add_argument("--budget", type=int, choices=range(1, 7), default=6)
     sub.add_parser("demo")
     for cmd in ("freeze", "seal", "score"):
         p = sub.add_parser(cmd)
@@ -125,6 +134,13 @@ def main():
                 if args.plan and not isinstance(plan, dict):
                     parser.error("Expected a complete risk plan object")
                 result = verification.run(args.directory, plan, args.budget)
+        elif args.action in ("patch-capture", "patch-trials"):
+            from . import patch_trials
+
+            if args.action == "patch-capture":
+                result = patch_trials.capture(args.ayllu, args.chaski)
+            else:
+                result = patch_trials.compare(load(args.file), args.budget)
         elif args.action == "risk":
             from . import risk
 

@@ -1,0 +1,34 @@
+{
+  "ayllu": {
+    "23a91a4796f622fd26858f21f8f62b577e7658ff": {
+      "verified_only": true,
+      "unmapped_never_closes": true,
+      "stale": true,
+      "escalate": true,
+      "heartbeat_no_evidence": true,
+      "antigravity": false
+    },
+    "33ee4e05d3e97217389091e470efd3e09ce10f8f": {
+      "verified_only": true,
+      "unmapped_never_closes": true,
+      "stale": true,
+      "escalate": true,
+      "heartbeat_no_evidence": true,
+      "antigravity": true
+    }
+  },
+  "chaski": {
+    "3ee06d0dbd39ea7b09c865c2cded9a46426dd6f0": {
+      "legacy": true,
+      "namespace": true,
+      "query": true,
+      "model": false
+    },
+    "318316cb1d5317ba507cc210642bb2aab110fda6": {
+      "legacy": true,
+      "namespace": true,
+      "query": true,
+      "model": true
+    }
+  }
+}

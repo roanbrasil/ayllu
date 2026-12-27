@@ -386,3 +386,48 @@ and first counterexample with its global comparison number. Every cap
 includes a trace digest. Replay recomputes the full report using the embedded
 plan and caps. It checks consistency, without authenticating the plan author.
 Keep the original plan and report digest separately for provenance.
+
+## Historical patch trials (#121)
+
+Replay the recorded checks without executing historical code.
+
+```sh
+./ayllu lab patch-trials examples/lab/patch-trials.json
+./ayllu lab patch-trials examples/lab/patch-trials.json --budget 1
+```
+
+To recapture from trusted local repositories containing the four pinned
+commits, run from the Ayllu checkout with its Python dependencies installed.
+
+```sh
+./ayllu lab patch-capture --ayllu . --chaski /path/to/chaski > /tmp/paired.json
+cmp examples/lab/patch-trials.json /tmp/paired.json
+```
+
+Capture reads committed Python files via Git, ignores worktree edits and
+runs each suite twice in fresh temporary directories with a temporary home.
+It executes historical Python code with local user permissions. Temporary
+directories do not provide a security sandbox. Unexpected errors, skips,
+timeouts and inconsistent outcomes abort capture.
+
+| Project | Before | After | Fixed reference suite |
+| --- | --- | --- | --- |
+| Ayllu | 23a91a4 | 33ee4e0 | Six progress tests from the corrected commit, including Antigravity selection with mocked invocation |
+| Chaski Python SDK | 3ee06d0 | 318316c | Four lab checks for legacy requests, namespace, route and embedding model forwarding with mocked transport |
+
+Both parents failed the changed behavior and both fixes passed the selected
+checks. No live provider or broker participated. These are narrow regression
+suites and provide no general release verdict.
+
+The sequential order puts compatibility checks first. Focused order starts
+with the manually identified regression. Both stop at the first failure and
+defer when the budget expires before all checks pass. The uniform baseline
+enumerates all 720 Ayllu and 24 Chaski permutations per revision. Budgets
+apply independently to each revision.
+
+Across four revisions the replay needed 12 focused checks, 16 expected under
+uniform ordering and 20 sequential checks at full budget. Capture actually
+ran 40 checks to compare both complete orders. The ordering advantage is
+retrospective, since the changed behavior was known during test selection.
+It does not measure autonomous selection accuracy, latency or token savings.
+The evidence digest identifies the input and does not authenticate the run.
