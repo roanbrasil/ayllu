@@ -431,3 +431,67 @@ ran 40 checks to compare both complete orders. The ordering advantage is
 retrospective, since the changed behavior was known during test selection.
 It does not measure autonomous selection accuracy, latency or token savings.
 The evidence digest identifies the input and does not authenticate the run.
+
+## Automatic impact ranking for the historical pairs (#123)
+
+Start with a plan. This reads the pinned Git objects without running tests
+or loading archived outcomes. Use a clone that contains both revisions.
+
+```sh
+./ayllu lab impact ayllu --repo . --budget 1
+./ayllu lab impact chaski --repo /path/to/chaski --budget 1
+```
+
+Add `--execute` to run the selected tests on both historical revisions.
+The same local permissions and temporary directory caveats as patch capture
+apply. Add `--evidence` for a replay comparison. With both flags, a mismatch
+between observed and archived results fails the command.
+
+```sh
+./ayllu lab impact ayllu --repo . --budget 1 --execute \
+  --evidence examples/lab/patch-trials.json
+./ayllu lab impact chaski --repo /path/to/chaski --execute \
+  --evidence examples/lab/patch-trials.json
+```
+
+The budget is a count per revision. Execution runs the entire selected
+prefix. The comparison simulates stopping at the first failure. A prefix
+with no failures remains deferred until it covers the suite. The report
+is for the lab only and never changes a mission.
+
+### How the order is chosen
+
+The production files and test suites are fixed for these two cases. The
+selector compares Python syntax trees for each function or method. It
+scores tests using the following weights, then preserves suite order on ties.
+
+| Signal | Points |
+| --- | ---: |
+| Changed identifier or identifier-like literal appearing in the test | 4 per distinct match |
+| Changed function name appearing directly | 3 per name |
+| Changed function name found through local helpers only | 1 per name |
+| Prior failure | 1 per revision, capped at 3 |
+
+Helper traversal follows identifier matches within a class and stops at
+cycles. This is a heuristic. Name collisions can inflate scores, and
+dynamic dispatch or changes outside functions may leave no signal.
+
+Optional `--history FILE` takes a JSON object mapping up to 32 full
+lowercase commit IDs to lists of failed check names from the suite.
+Each commit must be a strict ancestor of the older revision. The caller
+is responsible for accurate failure records. The plan includes digests
+of the history and test source. The paired runs below used empty history.
+
+### Observed results
+
+The selector ranked `antigravity` first using `AGY_MODEL`,
+`AYLLU_GOOGLE_CLI`, `agy` and an indirect reference to `cycle`. For
+Chaski, `model` ranked first through `embedding_model` and
+`semantic_cache_lookup`. A one-test budget caught both parent regressions
+and deferred both fixes. The complete runs agreed with all 20 recorded
+outcomes. With simulated early stopping the automatic order used 12 checks,
+equal to manual focus, against 16 expected uniformly and 20 sequentially.
+
+The ranking reads no outcome labels. Both patches and their regression
+tests were already known during development. Use new cases to estimate
+performance on unseen changes.
