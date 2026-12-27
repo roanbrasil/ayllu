@@ -58,6 +58,20 @@ def main():
         metavar="1..128",
         help="Simulate rejection review (128 covers the full grid domain)",
     )
+    p = sub.add_parser(
+        "verification", help="Compare finite-grid verification strategies offline"
+    )
+    p.add_argument("directory", type=Path)
+    p.add_argument("--plan", type=Path)
+    p.add_argument(
+        "--budget",
+        action="append",
+        type=int,
+        help="Comparison cap per trial, repeat up to 12 times",
+    )
+    p = sub.add_parser("verification-replay", help="Recompute a verification report")
+    p.add_argument("directory", type=Path)
+    p.add_argument("report", type=Path)
     sub.add_parser("demo")
     for cmd in ("freeze", "seal", "score"):
         p = sub.add_parser(cmd)
@@ -101,6 +115,16 @@ def main():
             from .live_panel import run
 
             result = run(args.directory, args.local_standby)
+        elif args.action in ("verification", "verification-replay"):
+            from . import verification
+
+            if args.action == "verification-replay":
+                result = verification.replay(args.directory, load(args.report))
+            else:
+                plan = load(args.plan) if args.plan else None
+                if args.plan and not isinstance(plan, dict):
+                    parser.error("Expected a complete risk plan object")
+                result = verification.run(args.directory, plan, args.budget)
         elif args.action == "risk":
             from . import risk
 
