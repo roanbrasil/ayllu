@@ -37,6 +37,13 @@ def main():
         help="Also evaluate a separate Llama panel if Codex is unavailable",
     )
     sub.add_parser("panel-replay").add_argument("directory", type=Path)
+    p = sub.add_parser(
+        "grid", help="Replay 100 review cases or run 600 local evaluations"
+    )
+    p.add_argument("directory", type=Path)
+    p.add_argument(
+        "--live", action="store_true", help="Create a fresh local Ollama run"
+    )
     sub.add_parser("demo")
     for cmd in ("freeze", "seal", "score"):
         p = sub.add_parser(cmd)
@@ -80,6 +87,12 @@ def main():
             from .live_panel import run
 
             result = run(args.directory, args.local_standby)
+        elif args.action == "grid":
+            from . import grid_run
+
+            if args.live:
+                grid_run.run(args.directory)
+            result = grid_run.compare(args.directory)
         elif args.action == "demo":
             result = patches.demo()
         else:

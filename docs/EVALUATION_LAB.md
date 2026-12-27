@@ -161,3 +161,70 @@ Those counters are recorded separately from the ordinary input total.
 Usage definitions differ across providers. Missing counts and unpriced
 calls are unknown. A dollar estimate requires operator-supplied local
 rates and does not represent a subscription invoice.
+
+## Compare two local juries on 100 tasks (#113)
+
+Replay the [recorded observations](../examples/lab/grid-113) without model calls.
+
+```sh
+./ayllu lab grid examples/lab/grid-113
+```
+
+For a fresh experiment, install the three tags below in local Ollama.
+Use a new directory. The live command sends 600 sequential generation
+requests to loopback. It does not use a broker or a mission budget.
+
+```sh
+./ayllu lab grid --live /tmp/ayllu-grid-new
+```
+
+Each of ten integer transformations is paired with ten Boolean predicates.
+All 100 resulting specifications differ on at least one input. The domain
+contains the integers 0 through 127. Each candidate passes two visible
+examples. The remaining 126 inputs determine its hidden result. Fifty
+candidates use the reference predicate and fifty contain a deliberate
+mutation. This is a structured synthetic benchmark with related tasks.
+The model supplies only a Boolean opinion. Ayllu never runs generated code.
+
+Three seats use `qwen3:4b-instruct-2507-q4_K_M`. A separate panel uses
+that Qwen tag, `gemma3:4b` and `llama3.1:8b-instruct-q4_K_M`, in that
+order. Each seat uses a different seed from 41 through 46, a shuffled task
+order, temperature 0.3 and a 32-token generation cap. Invalid opinions
+are inconclusive. Replay validates the case digest, call order, recorded
+model identities and observation digest. These checks do not authenticate
+the origin of files.
+
+### Observed decisions
+
+| Panel | Rule | Correct decisions | Valid accepted / 50 | Defects accepted / 50 | Valid rejected / 50 | Tokens per valid acceptance |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Qwen copies | Majority | 62 | 14 | 2 | 36 | 2,596 |
+| Qwen copies | Unanimity | 62 | 13 | 1 | 37 | 2,796 |
+| Mixed | Majority | 68 | 37 | 19 | 13 | 972 |
+| Mixed | Unanimity | 62 | 13 | 1 | 37 | 2,766 |
+
+Every seat returned 100 valid opinions. Majority and unanimity reuse the
+same votes. The mixed majority accepted 23 more valid candidates than the
+homogeneous majority but also accepted 17 additional defects. Llama alone
+had 71 correct decisions and accepted 20 defects. The same defective
+candidate, T14, passed both unanimous panels. At x = 7, y = 17 and the
+remainder modulo 13 is 4. The candidate accepts equality while the
+specification requires a remainder strictly greater than 4.
+
+Pairwise error phi ranged from 0.915 to 1.000 among copies and from
+−0.260 to 0.319 among mixed seats. The paired unanimity false-approval
+difference was zero. Bootstrap intervals in the JSON resample tasks and
+do not capture dependence across related templates or repeated model runs.
+
+The copies used 36,342 tokens and the mixed jury used 35,955, a difference
+of 387 tokens (1.06%). Tokenizers differ. The serial runs took 34.15 and
+65.62 seconds, including 2.94 and 23.08 seconds of reported loading time.
+Local rates were unavailable. To estimate USD, configure `AYLLU_RATES_JSON`
+with input and output rates per million for each `local/<tag>`. A missing
+rate leaves the panel estimate unknown.
+
+Under the recorded seat order, stopping once a unanimous decision became
+inevitable would have skipped 20,601 tokens for copies and 19,817 for the
+mixed panel. These are projections from full ballots. All calls actually
+ran. Early stopping would also remove evidence needed to measure shared
+errors. This experiment does not change live approval policy.
