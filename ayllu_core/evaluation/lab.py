@@ -44,6 +44,14 @@ def main():
     p.add_argument(
         "--live", action="store_true", help="Create a fresh local Ollama run"
     )
+    p = sub.add_parser("risk", help="Replay risk-based decisions on a local grid run")
+    p.add_argument("directory", type=Path)
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--plan", type=Path)
+    mode.add_argument(
+        "--critical-percent", type=int, choices=range(0, 101, 10), default=50
+    )
+    p.add_argument("--probes", type=int, choices=range(1, 17), default=4)
     sub.add_parser("demo")
     for cmd in ("freeze", "seal", "score"):
         p = sub.add_parser(cmd)
@@ -87,6 +95,18 @@ def main():
             from .live_panel import run
 
             result = run(args.directory, args.local_standby)
+        elif args.action == "risk":
+            from . import risk
+
+            plan = load(args.plan) if args.plan else None
+            if args.plan and not isinstance(plan, dict):
+                parser.error("Expected a complete risk plan object")
+            result = risk.run(
+                args.directory,
+                plan,
+                args.critical_percent,
+                args.probes,
+            )
         elif args.action == "grid":
             from . import grid_run
 

@@ -228,3 +228,63 @@ inevitable would have skipped 20,601 tokens for copies and 19,817 for the
 mixed panel. These are projections from full ballots. All calls actually
 ran. Early stopping would also remove evidence needed to measure shared
 errors. This experiment does not change live approval policy.
+
+## Risk-based voting and executable vetoes (#115)
+
+Replay the previous 600 opinions without inference, live ballots or deployment.
+
+```sh
+./ayllu lab risk examples/lab/grid-113 --critical-percent 50 --probes 4
+./ayllu lab risk examples/lab/grid-113 --plan examples/lab/risk-plan.json --probes 16
+```
+
+Use the [example plan](../examples/lab/risk-plan.json) as a template. A plan
+must match the case digest and classify every task exactly once as
+`operational` or `critical`. Without a plan, the replay assigns criticality
+by a fixed hash of the task ID within each transformation group. The
+percentage ranges from 0 to 100 in steps of ten. This retrospective experiment
+uses synthetic risk levels independent of votes and outcomes. It cannot
+establish how accurately an operator or agent assesses business risk.
+
+All policies require three Boolean responses. A missing response holds the
+decision and is counted separately. Majority requires two yes votes.
+Unanimity requires three. Adaptive voting requires unanimity for critical
+tasks and majority for operational tasks.
+
+The archived ballots contain no proposed counterexamples. For a majority
+or adaptive veto, a dissenting vote triggers executable checks on an
+otherwise passing decision. Adaptive audit checks every proposed approval,
+including unanimous ones. The verifier evaluates up to 1–16 additional
+inputs in a fixed order derived from the task ID, excluding both visible
+examples. It compares the packaged candidate against a separately written
+predicate on the same transformed input. The first mismatch blocks the
+approval and records the input and both Boolean outputs. The verifier does
+not consume the stored correctness label. Its inputs are drawn from the
+same finite domain used for final scoring. This is a bounded test of known
+specifications, with no separate generalization sample.
+
+### Results on the mixed jury
+
+All rows use 50 valid and 50 defective candidates. The adaptive rules
+assign 50 tasks to each risk tier. The four-probe cap applies per checked
+candidate. Probe totals count actual comparisons and exclude model calls.
+
+| Rule | Defects approved | Valid rejected | Probes |
+| --- | ---: | ---: | ---: |
+| Majority | 19 | 13 | 0 |
+| Unanimity | 1 | 37 | 0 |
+| Adaptive | 10 | 26 | 0 |
+| Majority with dissent checks | 14 | 13 | 160 |
+| Adaptive with dissent checks | 8 | 26 | 78 |
+| Adaptive with all approvals checked | 7 | 26 | 132 |
+
+T14 passed both unanimous panels. A check triggered only by dissent never
+examines it. The broader audit reproduced the defect with x = 98. The
+remainder is 4, so a strict comparison returns false and the submitted
+inclusive comparison returns true.
+
+Raising the adaptive audit limit from four to sixteen reduced false approvals
+from seven to two and increased comparisons from 132 to 472. All 26 false
+rejections remained. Checking approvals cannot recover a valid candidate
+the jury already rejected. Compare verification costs and the impact of
+both errors before choosing a policy. Live release rules remain unchanged.
