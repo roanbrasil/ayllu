@@ -95,10 +95,61 @@ def decide(policy, level, votes, probe):
     return "approved", 0, None
 
 
-def evaluate(tasks, calls, offset, plan, limit):
+def appeal(key, votes, outcome, scope, limit):
+    """Reconsider only complete, rejected ballots. Never override a veto."""
+    require(scope in ("split", "all") and type(limit) is int and 1 <= limit <= 128)
+    if (
+        outcome != "rejected"
+        or len(votes) != 3
+        or any(type(v) is not bool for v in votes)
+    ):
+        return None
+    if scope == "split" and len(set(votes)) != 2:
+        return None
+    count, witness = reproduce(key, (), limit)
+    return {
+        "decision": "upheld" if witness else "reversed",
+        "checks": count,
+        "proof": witness,
+    }
+
+
+def appeals(ballots, limit):
+    results = {}
+    for scope in ("split", "all"):
+        reviewed = {}
+        recovered = []
+        introduced = []
+        for key, votes, outcome, correct in ballots:
+            row = appeal(key, votes, outcome, scope, limit)
+            if row is None:
+                continue
+            reviewed[key] = row
+            if row["decision"] == "reversed":
+                (recovered if correct else introduced).append(key)
+        baseline = sum(
+            outcome == "approved" and not ok for _, _, outcome, ok in ballots
+        )
+        rejected = sum(
+            outcome in ("rejected", "vetoed") and ok for _, _, outcome, ok in ballots
+        )
+        results[scope] = {
+            "reviewed": len(reviewed),
+            "additional_checks": sum(r["checks"] for r in reviewed.values()),
+            "recovered": recovered,
+            "new_false_approvals": introduced,
+            "false_approvals": baseline + len(introduced),
+            "false_rejections": rejected - len(recovered),
+            "reviews": reviewed,
+        }
+    return results
+
+
+def evaluate(tasks, calls, offset, plan, limit, appeal_limit=None):
     results = {}
     for policy in POLICIES:
         rows = []
+        ballots = []
         for key, case in tasks.items():
             votes = [calls[offset + i, key]["vote"] for i in range(3)]
             level = plan["levels"][key]
@@ -108,6 +159,8 @@ def evaluate(tasks, calls, offset, plan, limit):
                 votes,
                 lambda key=key, case=case: reproduce(key, case["visible"], limit),
             )
+            if policy == "adaptive_audit" and appeal_limit is not None:
+                ballots.append((key, votes, outcome, case["correct"]))
             rows.append(
                 {
                     "task": key,
@@ -131,6 +184,8 @@ def evaluate(tasks, calls, offset, plan, limit):
                 if not r["correct"] and r["outcome"] == "approved"
             ],
         }
+        if ballots:
+            results["appeals"] = appeals(ballots, appeal_limit)
     return results
 
 
@@ -150,7 +205,10 @@ def summary(rows):
     }
 
 
-def run(folder, plan=None, percent=50, limit=4):
+def run(folder, plan=None, percent=50, limit=4, appeal_limit=None):
+    require(
+        appeal_limit is None or (type(appeal_limit) is int and 1 <= appeal_limit <= 128)
+    )
     require(type(limit) is int and 1 <= limit <= 16)
     tasks = grid.cases()
     inferred = plan is None
@@ -165,6 +223,7 @@ def run(folder, plan=None, percent=50, limit=4):
         "plan_digest": digest(plan),
         "observations": digest(list(calls.values())),
         "probe_limit": limit,
-        "copies": evaluate(tasks, calls, 0, plan, limit),
-        "mixed": evaluate(tasks, calls, 3, plan, limit),
+        **({"appeal_limit": appeal_limit} if appeal_limit is not None else {}),
+        "copies": evaluate(tasks, calls, 0, plan, limit, appeal_limit),
+        "mixed": evaluate(tasks, calls, 3, plan, limit, appeal_limit),
     }

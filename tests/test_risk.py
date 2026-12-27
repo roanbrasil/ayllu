@@ -86,3 +86,40 @@ class Risk(unittest.TestCase):
             result["adaptive"]["total"]["false_rejections"],
             result["adaptive_audit"]["total"]["false_rejections"],
         )
+
+    def test_appeal_gates(self):
+        for outcome in ("missing", "vetoed", "approved"):
+            self.assertIsNone(risk.appeal("T14", [True] * 3, outcome, "all", 128))
+        self.assertIsNone(
+            risk.appeal("T14", [None, False, False], "rejected", "all", 128)
+        )
+        self.assertIsNone(risk.appeal("T14", [False] * 3, "rejected", "split", 128))
+        row = risk.appeal("T14", [False] * 3, "rejected", "all", 128)
+        self.assertEqual(row["decision"], "upheld")
+        self.assertNotEqual(row["proof"]["expected"], row["proof"]["actual"])
+
+    def test_appeal_bounds_and_opt_in(self):
+        for limit in (True, 0, 129, 2.5):
+            with self.assertRaises(ValueError):
+                risk.run(self.folder, appeal_limit=limit)
+        self.assertNotIn("appeals", risk.run(self.folder)["mixed"])
+
+    def test_full_review_preserves_approval_errors(self):
+        result = risk.run(self.folder, limit=16, appeal_limit=128)
+        for arm in ("mixed", "copies"):
+            base = result[arm]["adaptive_audit"]["total"]
+            review = result[arm]["appeals"]["all"]
+            self.assertEqual(review["new_false_approvals"], [])
+            self.assertEqual(review["false_approvals"], base["false_approvals"])
+            self.assertEqual(review["false_rejections"], 0)
+            self.assertEqual(len(review["recovered"]), base["false_rejections"])
+            for key in review["recovered"]:
+                self.assertEqual(review["reviews"][key]["checks"], 128)
+        self.assertEqual(result["mixed"]["appeals"]["split"]["false_rejections"], 1)
+
+    def test_short_review_can_introduce_errors(self):
+        review = risk.run(self.folder, limit=16, appeal_limit=16)["mixed"]["appeals"][
+            "all"
+        ]
+        self.assertEqual(len(review["new_false_approvals"]), 6)
+        self.assertEqual(review["false_approvals"], 8)
