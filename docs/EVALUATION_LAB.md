@@ -288,3 +288,41 @@ from seven to two and increased comparisons from 132 to 472. All 26 false
 rejections remained. Checking approvals cannot recover a valid candidate
 the jury already rejected. Compare verification costs and the impact of
 both errors before choosing a policy. Live release rules remain unchanged.
+
+## Independent checks on rejected candidates (#117)
+
+Run the offline appeal experiment against the same archived ballots.
+
+```sh
+./ayllu lab risk examples/lab/grid-113 --plan examples/lab/risk-plan.json \
+  --probes 16 --appeal-probes 128 > /tmp/appeals.json
+```
+
+Omit `--appeal-probes` to preserve the original report. Each panel's
+`appeals.split` reviews divided rejections from `adaptive_audit`.
+`appeals.all` also reviews unanimous rejections. These are alternative
+experiments. Missing ballots stay on hold and executable vetoes stand.
+Each review compares the candidate against the independent predicate in
+a deterministic order, including visible examples, stopping at the first
+counterexample. A clean run reverses the rejection in simulation only.
+Labels are used for scoring after the decision.
+
+The mixed panel started with two defective approvals and 26 valid
+rejections after 472 approval checks. The table counts additional checks.
+
+| Scope | Input cap | Reviewed | Valid recovered | New defective approvals | Additional checks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All | 16 | 66 | 26 | 6 | 652 |
+| All | 64 | 66 | 26 | 2 | 2,052 |
+| Split | 128 | 51 | 25 | 0 | 3,616 |
+| All | 128 | 66 | 26 | 0 | 3,787 |
+
+The two original defective approvals remain in every row. With three
+copies of one model, reviewing only split decisions at 128 inputs recovered
+just one of 36 valid rejections. Reviewing all recovered all 36.
+
+The verifier shares the transformation with the candidate and covers the
+same finite domain used for scoring. Exhausting this domain is possible
+only because each grid task accepts integers from 0 through 127. Passing a
+sample can miss defects. These counts measure predicate comparisons and
+involve no new inference. They cannot establish release safety for arbitrary code.

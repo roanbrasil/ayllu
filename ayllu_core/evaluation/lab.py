@@ -52,6 +52,12 @@ def main():
         "--critical-percent", type=int, choices=range(0, 101, 10), default=50
     )
     p.add_argument("--probes", type=int, choices=range(1, 17), default=4)
+    p.add_argument(
+        "--appeal-probes",
+        type=int,
+        metavar="1..128",
+        help="Simulate rejection review (128 covers the full grid domain)",
+    )
     sub.add_parser("demo")
     for cmd in ("freeze", "seal", "score"):
         p = sub.add_parser(cmd)
@@ -106,6 +112,7 @@ def main():
                 plan,
                 args.critical_percent,
                 args.probes,
+                args.appeal_probes,
             )
         elif args.action == "grid":
             from . import grid_run
