@@ -75,6 +75,15 @@ def next_steps(g):
                 ]
             )
         elif job.get("status") == "submitted":
+            if job.get("review_hold"):
+                steps.append(
+                    [
+                        key,
+                        "chair",
+                        "No independent reviewer available. Retry on next pulse when an eligible peer returns",
+                    ]
+                )
+                continue
             peers = job.get("reviewers") or [r for r in REVIEWERS if r != owner]
             for peer in peers:
                 if peer in job.get("approvals", {}):

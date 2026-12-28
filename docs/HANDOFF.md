@@ -815,3 +815,32 @@ Open /monitor to see check counts, independent reviews, current seats and
 protected tokens alongside the candidate, votes, next blocker and spend.
 Expand the offline section to inspect the synthetic [jury comparison](EVALUATION_LAB.md#shared-errors-and-reviewer-selection-130).
 A new web server process is needed to load the updated endpoints.
+
+## Review holds and jury changes (#132)
+
+An automatic submission with no eligible peer keeps its ticket and evidence
+under `no_independent_reviewer`. Check `./ayllu goal next --thread chaski-lab`.
+The chair retries on each successful coordination pulse. Acceptance stays
+blocked until an eligible peer returns and acknowledges the assignment.
+The oldest eligible submission gets the next review slot per recipient.
+A newer submission cannot overtake it. Cooldowns, unanswered questions,
+provider outages and budget limits can still delay that slot.
+
+New successful pinned runs record hashes of their check logs. A mission
+transaction detects a missing or changed log and requires a fresh run.
+Changes to recorded task evidence also invalidate the deliberation.
+Older reports need a fresh run for file coverage. A snapshot alone cannot
+detect changes on disk.
+
+Preview a replacement with the round from the first command.
+
+```sh
+./ayllu goal jury --thread chaski-lab
+./ayllu goal jury --thread chaski-lab --round "$round" --replace gemini \
+  --with local --model qwen3:30b-a3b --reason "Quota exhausted" --preview
+```
+
+Inspect the seats, discarded decisions, outstanding checks and projected
+round. An authorized operator can repeat the same command without
+`--preview`. A stale round is rejected. The new jury must submit three
+fresh recommendations and three approvals. Private sign-off stays separate.

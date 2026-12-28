@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from ayllu_core.collaboration.workspace import changes, git
-from ayllu_core.coordination.goals import REVIEWERS, digest, view
+from ayllu_core.coordination.goals import REVIEWERS, digest, log_digests, view
 from ayllu_core.runtime.team import MODEL
 
 
@@ -333,6 +333,11 @@ def run(store, team, repo, plan, select=choose):
         report.update(status="blocked", error=type(exc).__name__)
     finally:
         report.pop("active", None)
+        if run_id and report["status"] == "passed":
+            try:
+                report["artifacts"] = log_digests(folder, report["checks"])
+            except (OSError, ValueError):
+                report.update(status="blocked", error="Missing check artifacts")
         report["finished"] = time.time()
         save()
     with store.transaction() as g:

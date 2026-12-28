@@ -66,9 +66,11 @@ def peers(item):
 
 
 def pick(g, options, key="", now=None):
-    from .reviewers import Router
+    from .reviewers import Router, unavailable
 
-    return Router(g, now).choose(key, options)
+    now = time.time() if now is None else now
+    available = [r for r in options if not unavailable(g, r, now)]
+    return Router(g, now).choose(key, available) if available else None
 
 
 def trail(g, key, item):
@@ -125,6 +127,8 @@ def observe(g, now):
             row.update(token=token, scope=route["scope"], since=now, attempts=0)
         if row.get("phase") == "operator":
             continue
+        if row.get("phase") == "review_hold" and not job.get("review_hold"):
+            row.update(since=now, warned=False, action="Review submitted evidence")
         status = job.get("status", "queued")
         due = row["since"] + STALL
         if status == "working":
@@ -136,6 +140,13 @@ def observe(g, now):
             row["owner"] = ",".join(
                 r for r in job.get("reviewers", []) if r not in job.get("approvals", {})
             )
+        if job.get("review_hold"):
+            row.update(
+                owner="chair",
+                phase="review_hold",
+                action="Retry when an independent reviewer returns",
+            )
+            continue
         if row.get("awaiting_probe") == row["owner"] and status in (
             "submitted",
             "queued",
@@ -176,6 +187,11 @@ def observe(g, now):
                 halt(g, key, row)
                 continue
             chosen = pick(g, others, key, now)
+            if not chosen:
+                row["action"] = (
+                    "No independent reviewer available. Retry when an eligible peer returns"
+                )
+                continue
             if job.get("auto_review"):
                 job["previous_reviewer"] = job["reviewers"][0]
             job.update(reviewers=[chosen], acknowledged={})
@@ -190,6 +206,9 @@ def observe(g, now):
                 halt(g, key, row)
                 continue
             chosen = pick(g, others, key, now)
+            if not chosen:
+                row["action"] = "Waiting for an available owner"
+                continue
             item["owner"] = chosen
         if not job and route.get("gap"):
             route["strategy"] = "reproduce"
@@ -617,7 +636,13 @@ def cycle(store, team, plan, contracts):
             ):
                 job["bundle"] = digest(selected)
             reviewers = [r for r in peers(item) if r not in g["routes"][k]["reviewers"]]
-            if not job and reviewers:
+            if not job:
+                peer = pick(g, reviewers, k, now)
+                if not peer:
+                    row["action"] = (
+                        "No independent reviewer available. Retry when an eligible peer returns"
+                    )
+                    continue
                 try:
                     ticket = transition(
                         g, "local", "claim", k, g["revision"], delegate=item["owner"]
@@ -633,7 +658,7 @@ def cycle(store, team, plan, contracts):
                     g["revision"],
                     ticket,
                     evidence,
-                    reviewers=[pick(g, reviewers, k, now)],
+                    reviewers=[peer],
                 )
                 job = item["work"]
                 job["managed_review"] = True
@@ -641,7 +666,11 @@ def cycle(store, team, plan, contracts):
                 observe(g, now)
                 row = g["progress"][k]
                 row["steps"] = workflow.steps(contract, selected, verified, job)
-            if job.get("status") != "submitted" or not job.get("bundle"):
+            if (
+                job.get("status") != "submitted"
+                or not job.get("bundle")
+                or job.get("review_hold")
+            ):
                 continue
             if job["bundle"] != digest(selected):
                 row["action"] = "Evidence changed"
@@ -703,7 +732,11 @@ def cycle(store, team, plan, contracts):
         if not work:
             return "failover" if moved else "access_required"
         attempt, key, role, selected, model, pair = min(
-            work, key=lambda entry: entry[:3]
+            work,
+            key=lambda entry: (
+                g["items"][entry[1]].get("work", {}).get("submitted_at") or now,
+                *entry[:3],
+            ),
         )
         item = g["items"][key]
         task = item["text"]

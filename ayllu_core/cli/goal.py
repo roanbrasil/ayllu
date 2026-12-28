@@ -260,6 +260,7 @@ def main(argv=None, *, root=STATE):
     )
     panel.add_argument("--thread", required=True)
     panel.add_argument("--room", default="kafka-demo")
+    panel.add_argument("--preview", action="store_true")
     panel.add_argument("--replace", choices=(*REVIEWERS, "local"))
     panel.add_argument("--with", dest="incoming", choices=(*REVIEWERS, "local"))
     for field in ("round", "reason", "model"):
@@ -314,7 +315,9 @@ def main(argv=None, *, root=STATE):
         if args.action == "jury":
             from ayllu_core.coordination.goals import jury, rotate
 
-            with store.transaction() as g:
+            if args.preview and not args.replace:
+                parser.error("--preview requires a replacement")
+            with store.transaction(preview=args.preview) as g:
                 if any(
                     x is not None
                     for x in (
@@ -337,6 +340,30 @@ def main(argv=None, *, root=STATE):
                         args.reason,
                         args.model,
                     )
+                if args.preview:
+                    from ayllu_core.coordination.goals import blockers
+
+                    change = g["jury_changes"][-1]
+                    print(
+                        json.dumps(
+                            {
+                                "preview": True,
+                                "before": change["before"],
+                                "after": change["after"],
+                                "old_round": change["old_round"],
+                                "new_round": g["round"],
+                                "invalidated_votes": sorted(change["votes"]),
+                                "invalidated_reviews": sorted(
+                                    change["recommendations"]
+                                ),
+                                "remaining_checks": blockers(g),
+                                "reviews_due": jury(g),
+                                "votes_due": jury(g),
+                            },
+                            indent=2,
+                        )
+                    )
+                    return 0
                 data = {
                     "round": g["round"],
                     "reviewers": jury(g),

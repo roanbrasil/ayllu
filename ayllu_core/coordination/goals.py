@@ -112,6 +112,7 @@ def required_text(value, limit=800):
 
 
 def invalidate(g):
+    g.pop("decision_evidence", None)
     g.pop("summary", None)
     g["errors"] = {}
     g.update(round=uuid.uuid4().hex, votes={}, recommendations={}, attempts={})
@@ -234,6 +235,69 @@ def sync(g, revision, clean, loop):
     g["live"] = 0 <= time.time() - loop.get("last_poll", 0) < 90
 
 
+def log_digests(folder, checks):
+    hashes = {}
+    for name, status in checks.items():
+        if status != "passed":
+            continue
+        if not re.fullmatch("[a-z][a-z0-9-]{0,47}", name):
+            raise ValueError("Invalid check name")
+        path = folder / (name + ".log")
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Missing check artifact")
+        h = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(131072), b""):
+                h.update(chunk)
+        hashes[name] = h.hexdigest()
+    return hashes
+
+
+def evidence(g):
+    op = g.get("operations") or {}
+    items = {
+        k: [
+            i.get("text"),
+            i.get("resolution"),
+            i.get("work", {}).get("evidence"),
+            i.get("work", {}).get("bundle"),
+        ]
+        for k, i in g["items"].items()
+    }
+    return digest(
+        [
+            g["checks"],
+            items,
+            [op.get(k) for k in ("plan", "run", "checks", "artifacts")],
+        ]
+    )
+
+
+def stale(g):
+    return bool(g.get("decision_evidence") and g["decision_evidence"] != evidence(g))
+
+
+def refresh_decisions(g, root):
+    op = g.get("operations") or {}
+    if op.get("artifacts") and not g.get("candidate_fault"):
+        plan, run = op["plan"], op["run"]
+        try:
+            if not re.fullmatch("[a-f0-9]{64}", plan) or not re.fullmatch(
+                "[a-f0-9]{32}", run
+            ):
+                raise ValueError("Invalid artifact scope")
+            if log_digests(root / plan / run, op["checks"]) != op["artifacts"]:
+                raise ValueError("Artifact changed")
+        except (OSError, ValueError):
+            g["candidate_fault"] = (
+                "Operations evidence changed or missing. Pin a new run"
+            )
+            invalidate(g)
+            return
+    if stale(g):
+        invalidate(g)
+
+
 def blockers(g):
     from ayllu_core.coordination.candidate import fault
 
@@ -242,6 +306,8 @@ def blockers(g):
 
     reason = fault(g)
     missing = ["Operator: " + reason] if reason else []
+    if stale(g):
+        missing.append("Evidence changed. Renew all decisions")
     if not independent(g):
         missing.append("Reviewer identity conflict. Renew independent recommendations.")
     missing.extend(
@@ -311,7 +377,7 @@ def rotate(g, epoch, outgoing, incoming, reason, model=None, *, automatic=False)
         raise ValueError("Only a local juror needs a model")
     reason = required_text(reason)
     after = [incoming if r == outgoing else r for r in before]
-    new_round = uuid.uuid4().hex
+    new_round = digest([epoch, g["revision"], outgoing, incoming, model, reason])[:32]
     event = {
         "before": list(before),
         "after": after,
@@ -445,6 +511,9 @@ def update(
     elif action == "recommend" and agent in jury(g):
         g["votes"] = {}
         g["round"] = uuid.uuid4().hex
+        if stale(g):
+            invalidate(g)
+        g["decision_evidence"] = evidence(g)
         g["recommendations"][agent] = record
     elif action == "approve" and agent in jury(g):
         if blockers(g) or not reviewed(g):
@@ -476,7 +545,7 @@ class Goals:
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
 
     @contextmanager
-    def transaction(self, initial=None):
+    def transaction(self, initial=None, *, preview=False):
         with self.path.with_suffix(".lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if self.path.exists():
@@ -521,7 +590,13 @@ class Goals:
                 except (OSError, ValueError):
                     plan = None
                 inspect_run(g, checkout, plan)
+            root = self.path.parent / "operations" / self.path.stem
+            refresh_decisions(g, root)
             yield g
+            if preview:
+                return
+            if g["recommendations"] or g["votes"]:
+                refresh_decisions(g, root)
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(g))
             tmp.replace(self.path)
