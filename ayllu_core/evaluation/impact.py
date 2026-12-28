@@ -2,6 +2,7 @@
 
 import ast
 import subprocess
+import time
 from collections import Counter
 
 from . import patch_trials as pairs
@@ -168,7 +169,7 @@ def evaluate(selection, evidence, budget):
     }
 
 
-def execute(repo, selection, budget):
+def execute(repo, selection, budget, cache=None, expected=None):
     """Run the selected prefix on both pinned revisions, recording every check."""
     project = selection["project"]
     order = selection["order"]
@@ -176,17 +177,40 @@ def execute(repo, selection, budget):
     require(sorted(order) == sorted(pairs.CHECKS[project]))
     selected = order[:budget]
     runs = {}
+    pending = []
     for revision in pairs.REVISIONS[project]:
-        try:
-            checks = pairs.capture_one(repo, project, revision, selected)
-        except subprocess.SubprocessError as exc:
-            raise ValueError(f"Cannot run {project} at {revision}") from exc
+        cached = None
+        if cache is not None:
+            key = cache.key(selection, revision, selected)
+            cached = cache.read(key, selected)
+        if cached is not None:
+            checks, created = cached
+        else:
+            try:
+                checks = pairs.capture_one(repo, project, revision, selected)
+            except subprocess.SubprocessError as exc:
+                raise ValueError(f"Cannot run {project} at {revision}") from exc
+            created = int(time.time())
         require(
             set(checks) == set(selected)
             and all(type(value) is bool for value in checks.values())
         )
+        if expected is not None and any(
+            expected[revision][k] != v for k, v in checks.items()
+        ):
+            raise ValueError("Observed checks disagree with archived evidence")
         runs[revision] = {
             "checks": checks,
             "decision": pairs.trial(checks, order, budget),
         }
+        if cache is not None:
+            runs[revision]["cache"] = {
+                "key": key,
+                "hit": cached is not None,
+                "created": created,
+            }
+            if cached is None:
+                pending.append((key, checks, created))
+    for entry in pending:
+        cache.save(*entry)
     return runs

@@ -495,3 +495,31 @@ equal to manual focus, against 16 expected uniformly and 20 sequentially.
 The ranking reads no outcome labels. Both patches and their regression
 tests were already known during development. Use new cases to estimate
 performance on unseen changes.
+
+## Reuse pinned execution evidence (#125)
+
+To repeat the same historical experiment locally, use a private cache directory.
+
+```sh
+./ayllu lab impact ayllu --repo . --execute --cache-dir .state/impact-cache \
+  --evidence examples/lab/patch-trials.json
+```
+
+Repeat the command to check `runs[revision].cache.hit`. Add `--refresh`
+to force execution. Omitting the directory always runs the selected checks
+when execution is requested. The cache is available only with `--execute`.
+
+A record expires after one hour. The key covers the plan, exact revision,
+ordered check batch, harness and cache source, interpreter, platform and
+installed distribution names and versions. A different batch runs from
+scratch. A hit restores Boolean outcomes, including failures, and the
+decision is recomputed. Incomplete coverage stays deferred. Invalid or
+expired records cause another run. Storage errors stop the command.
+Both revisions must validate before new records are written. Each file
+is replaced atomically. Concurrent misses may duplicate execution.
+
+Use a trusted directory. The checksum detects accidental changes and
+cannot authenticate a writer. Editable dependencies can change without
+a version bump. Use `--refresh` after local environment changes or when
+investigating flaky tests. Expired files can be removed manually. Cache
+hits carry no release authority.

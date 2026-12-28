@@ -91,6 +91,10 @@ def main():
         action="store_true",
         help="Run selected pinned Python tests in temporary directories",
     )
+    p.add_argument(
+        "--cache-dir", type=Path, help="Reuse exact historical batches for one hour"
+    )
+    p.add_argument("--refresh", action="store_true", help="Recompute cached evidence")
     p.add_argument("--history", type=Path)
     p.add_argument("--evidence", type=Path)
     p.add_argument("--budget", type=int, choices=range(1, 7), default=6)
@@ -159,20 +163,26 @@ def main():
                 "plan_digest": record.digest(plan),
                 "selected": plan["order"][: args.budget],
             }
-            if args.execute:
-                result["runs"] = impact.execute(args.repo, plan, args.budget)
+            if args.refresh and not args.cache_dir:
+                parser.error("--refresh needs --cache-dir")
+            if args.cache_dir and not args.execute:
+                parser.error("--cache-dir needs --execute")
+            expected = None
             if args.evidence:
                 evidence = load(args.evidence)
                 result["comparison"] = impact.evaluate(plan, evidence, args.budget)
-                if args.execute:
-                    for sha, run in result["runs"].items():
-                        if any(
-                            evidence[args.project][sha][k] != v
-                            for k, v in run["checks"].items()
-                        ):
-                            parser.error(
-                                "Observed checks disagree with archived evidence"
-                            )
+                expected = evidence[args.project]
+            if args.execute:
+                from .impact_cache import EvidenceCache
+
+                cache = (
+                    EvidenceCache(args.cache_dir, args.refresh)
+                    if args.cache_dir
+                    else None
+                )
+                result["runs"] = impact.execute(
+                    args.repo, plan, args.budget, cache, expected
+                )
         elif args.action in ("patch-capture", "patch-trials"):
             from . import patch_trials
 
