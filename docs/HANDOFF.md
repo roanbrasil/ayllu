@@ -744,3 +744,45 @@ Missions without a configured quality policy retain their existing rules.
 Run `./ayllu simulate` to test the coordination rules before enabling
 automation. See the [mission simulator guide](MISSION_SIMULATOR.md) for
 failure scenarios, JSON replay and a local HTML timeline.
+
+## Protect capacity for reviews (#127)
+
+The mission owner can reserve part of an existing token limit for unfinished
+work. For a demo with a 100,000 token ceiling and 4,096 tokens per new route,
+protect up to 30 percent from optional calls.
+
+```sh
+./ayllu goal budget --thread demo --limit 100000 --reserve 4096 --review-percent 30
+./ayllu goal budget --thread demo
+```
+
+Use the mission's actual authorized limit. Setting it again preserves spend
+and pending holds. Omitting the percentage preserves the current policy.
+It starts disabled. To disable it again, repeat the limit with
+`--review-percent 0`. No model can raise the limit through this setting.
+
+On each admission, the local ledger estimates one review for each unresolved
+peer item and one recommendation for each current juror still due. It uses
+the larger of the configured reservation and the largest measured review,
+or the corresponding juror's peak for recommendations. Current in-flight
+reviews and recommendations already funded by a reservation are excluded
+from demand. Unconfirmed or earlier-round holds still debit the balance
+without satisfying current demand. Private sign-off is never counted as
+model work.
+
+The protected amount is the smallest of estimated demand, remaining tokens
+and the configured percentage of the total limit. With two open items,
+three outstanding recommendations and no prior peaks or pending calls,
+20,480 tokens are protected. After both items close, 12,288 remain protected.
+Inspect `allocation.optional_remaining` for the amount available to summaries,
+coordination, triage and operations commentary. These phases receive
+`review_capacity` when the protected share prevents admission. The Guardian
+can skip a denied summary or recommendation and try the next eligible
+reviewer in the same automatic turn. Each candidate is tried at most once.
+
+This rule controls optional spending. Implementation, client calls and
+reviews still share the full remaining balance. Actual usage can exceed a
+forecast. The protection is neither a provider-side cap nor a guarantee of
+completion. It does not change quorum, votes or permissions.
+
+See the [ranked engineering backlog](PRIORITIES.md) for follow-up work.
