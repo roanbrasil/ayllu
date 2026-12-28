@@ -32,6 +32,9 @@ parser.add_argument(
 parser.add_argument(
     "--juror-model", help="Operator-configured identity for a local mission juror"
 )
+parser.add_argument(
+    "--reviewer-id", help="Stable operator identity shared by aliases of one reviewer"
+)
 parser.add_argument("--operations-plan", type=Path)
 parser.add_argument("--candidate-repo", type=Path)
 parser.add_argument("--cluster", action="store_true")
@@ -586,6 +589,7 @@ def juror_turn(
     inputs: int = -1,
     outputs: int = -1,
     answer: dict[str, Any] | None = None,
+    reported_model: str = "",
 ) -> dict[str, Any]:
     """Inspect a local seat, reserve a bounded independent review or submit its measured result."""
     from ayllu_core.coordination import local_juror
@@ -596,9 +600,16 @@ def juror_turn(
         if action == "inspect":
             return local_juror.inspect(state, args.juror_model)
         if action == "begin":
-            return local_juror.begin(state, args.juror_model)
+            return local_juror.begin(state, args.juror_model, args.reviewer_id)
         result = local_juror.finish(
-            state, args.juror_model, ticket, inputs, outputs, answer or {}
+            state,
+            args.juror_model,
+            ticket,
+            inputs,
+            outputs,
+            answer or {},
+            reviewer_id=args.reviewer_id,
+            reported_model=reported_model,
         )
     team.record("local", args.juror_model, inputs, outputs, thread, "juror")
     return result
@@ -622,6 +633,8 @@ def goal_review(
     reason: str,
     item: str = "",
     target: str = "team",
+    requested_model: str = "",
+    reported_model: str = "",
 ) -> dict[str, Any]:
     """Use the latest goal_status round as epoch. Include evidence in reason. Never include sensitive details."""
     from ayllu_core.coordination.goals import update, view
@@ -637,6 +650,9 @@ def goal_review(
             item,
             target,
             juror_model=args.juror_model,
+            reviewer_id=args.reviewer_id,
+            requested_model=requested_model,
+            reported_model=reported_model,
         )
         return view(state)
 

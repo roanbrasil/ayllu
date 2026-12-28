@@ -237,10 +237,13 @@ def sync(g, revision, clean, loop):
 def blockers(g):
     from ayllu_core.coordination.candidate import fault
 
+    from .provenance import independent
     from .release import gates
 
     reason = fault(g)
     missing = ["Operator: " + reason] if reason else []
+    if not independent(g):
+        missing.append("Reviewer identity conflict. Renew independent recommendations.")
     missing.extend(
         f"Quality gate {k} {v}" for k, v in gates(g).items() if v != "passed"
     )
@@ -383,7 +386,19 @@ def view(g):
 
 
 def update(
-    g, agent, epoch, action, text, reason, item="", target="team", *, juror_model=None
+    g,
+    agent,
+    epoch,
+    action,
+    text,
+    reason,
+    item="",
+    target="team",
+    *,
+    juror_model=None,
+    reviewer_id=None,
+    requested_model=None,
+    reported_model=None,
 ):
     if agent not in (*REVIEWERS, "local") or target not in (
         *REVIEWERS,
@@ -395,6 +410,13 @@ def update(
         raise ValueError("Stale review. Read goal_status again.")
     text, reason = required_text(text), required_text(reason)
     record = {"text": text, "reason": reason, "agent": agent}
+    if action in ("recommend", "approve") and agent in jury(g):
+        from .provenance import bind, lineage
+
+        record["reviewer_id"] = bind(g, agent, action, reviewer_id)
+        record["lineage"] = lineage(
+            requested_model or juror_model, [reported_model], "client_report"
+        )
     if action in ("recommend", "approve") and agent == "local":
         if "local" not in jury(g) or juror_model != g["juror_model"]:
             raise ValueError("Local reviewer does not match the registered model")

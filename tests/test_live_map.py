@@ -84,3 +84,12 @@ class LiveMap(unittest.TestCase):
             launch.call_args.args[0][3:],
             ["watch-mission", "--room", "demo", "--thread", "lab", "--qwen"],
         )
+
+    def test_quality_is_separate(self):
+        response = self.client.get("/monitor/state").json()
+        self.assertEqual(response["quality"]["reviews"], 0)
+        self.assertNotIn("shadow", response)
+        lab = self.client.get("/monitor/jury-lab").json()
+        self.assertTrue(lab["simulation_only"])
+        self.assertNotIn("decisions", lab["shadow"])
+        self.assertEqual(len(lab["pairs"]), 15)

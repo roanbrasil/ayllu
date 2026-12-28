@@ -98,6 +98,9 @@ def main():
     p.add_argument("--history", type=Path)
     p.add_argument("--evidence", type=Path)
     p.add_argument("--budget", type=int, choices=range(1, 7), default=6)
+    sub.add_parser(
+        "jury-quality", help="Measure shared errors and replay reviewer choices"
+    ).add_argument("directory", type=Path)
     sub.add_parser("demo")
     for cmd in ("freeze", "seal", "score"):
         p = sub.add_parser(cmd)
@@ -151,6 +154,10 @@ def main():
                 if args.plan and not isinstance(plan, dict):
                     parser.error("Expected a complete risk plan object")
                 result = verification.run(args.directory, plan, args.budget)
+        elif args.action == "jury-quality":
+            from .jury_quality import run
+
+            result = run(args.directory)
         elif args.action == "impact":
             from . import impact
 
