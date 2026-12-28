@@ -112,9 +112,24 @@ def main():
     p = sub.add_parser("messages")
     p.add_argument("--live", action="store_true")
     p.add_argument("--budget", type=int, default=16384)
+    p = sub.add_parser("deliberation")
+    p.add_argument("folder", type=Path)
+    p.add_argument("--seal")
+    p.add_argument("--after", type=Path)
     args = parser.parse_args()
     try:
-        if args.action == "export":
+        if args.action == "deliberation":
+            from .deliberation import compare, freeze
+
+            if args.after and not args.seal:
+                parser.error("--after requires --seal")
+            if not args.seal:
+                result = {"seal": freeze(args.folder)[0]}
+            else:
+                result = compare(
+                    args.folder, args.seal, load(args.after) if args.after else None
+                )
+        elif args.action == "export":
             from ayllu_core.coordination.goals import Goals
 
             store = Goals(args.room, args.thread)

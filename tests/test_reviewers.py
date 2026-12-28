@@ -81,3 +81,37 @@ class Reviewers(unittest.TestCase):
         self.assertEqual(totals["claude"]["overdue"], 1)
         self.assertEqual(totals["gemini"]["pending"], 0)
         self.assertEqual(len(job["reviewers"]), 2)
+
+    def test_empty_pool_resumes_once(self):
+        g = self.g
+        with patch.dict(os.environ, AYLLU_PAUSED_AGENTS="gemini,claude"):
+            job = self.submit()
+            now = job["submitted_at"]
+            rebalance(g, now)
+            self.assertEqual(job["review_hold"], "no_independent_reviewer")
+            self.assertEqual(job["reviewers"], [])
+            self.assertEqual(bottlenecks(g, now)["pending"], 1)
+            with self.assertRaises(ValueError):
+                transition(g, "gemini", "accept", "C2", "rev", job["ticket"], "ok")
+        with patch.dict(os.environ, AYLLU_PAUSED_AGENTS="gemini"):
+            rebalance(g, now + 1)
+            rebalance(g, now + 2)
+        self.assertEqual(job["reviewers"], ["claude"])
+        self.assertNotIn("review_hold", job)
+        self.assertEqual(sum(e["action"] == "review_resumed" for e in g["history"]), 1)
+
+    def test_oldest_first(self):
+        from copy import deepcopy
+
+        from ayllu_core.coordination.pulse import requests
+
+        job = self.submit(["claude"])
+        g = self.g
+        state = {"peers": {}, "sent": {}}
+        for i in range(1, 51):
+            new = deepcopy(g["items"]["C2"])
+            new["work"]["submitted_at"] = job["submitted_at"] + i
+            g["items"]["idea-" + str(i)] = new
+            self.assertEqual(
+                requests(g, state, job["submitted_at"] + i)["claude"], ("receipt", "C2")
+            )

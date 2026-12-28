@@ -111,7 +111,8 @@ def transition(
     if automatic:
         from .reviewers import Router
 
-        reviewers = [Router(g, now).independent(item, agent)]
+        peer = Router(g, now).independent(item, agent)
+        reviewers = [peer] if peer else None
     active = job.get("expires", 0) > now
     submitted = job.get("status") in ("submitted", "draft", "reviewed")
     if reviewers is not None and (
@@ -175,6 +176,8 @@ def transition(
                 return dict(job)
             job["acknowledged"][agent] = now
         elif action in ("accept", "return"):
+            if job.get("review_hold"):
+                raise ValueError("Wait for an available independent reviewer")
             if job.get("reviewers") and agent not in job["acknowledged"]:
                 raise ValueError("A named reviewer must acknowledge the handoff first")
             if not submitted or agent not in REVIEWERS or agent == job["agent"]:
@@ -245,6 +248,7 @@ def transition(
             if (
                 action == "submit"
                 and issue.get("closure") == "peer"
+                and not automatic
                 and (not reviewers or issue.get("agent") in reviewers)
             ):
                 raise ValueError(
@@ -257,6 +261,14 @@ def transition(
                 evidence=required_text(evidence),
                 signature=g["signature"],
             )
+            if automatic and not reviewers:
+                job.update(
+                    review_hold="no_independent_reviewer",
+                    auto_review=True,
+                    reviewers=[],
+                    acknowledged={},
+                    approvals={},
+                )
             if reviewers:
                 if automatic:
                     job["auto_review"] = True

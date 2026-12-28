@@ -160,6 +160,42 @@ class GoalFeatureTests(unittest.TestCase):
             self.assertIn("idea-export-plan", plan["jobs"])
             self.assertEqual(plan["jobs"]["idea-export-plan"]["owner"], "codex")
 
+    def test_preview_does_not_rotate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "state"
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            init_repo(repo)
+            store = Goals("kafka-demo", "pilot", root=root)
+            with store.transaction(create(repo, "pilot", "Ship", ["Tests"])) as g:
+                epoch = g["round"]
+            before = store.path.read_bytes()
+            args = [
+                "jury",
+                "--thread",
+                "pilot",
+                "--replace",
+                "gemini",
+                "--with",
+                "local",
+                "--model",
+                "qwen3:30b-a3b",
+                "--round",
+                epoch,
+                "--reason",
+                "Quota",
+            ]
+            with redirect_stdout(io.StringIO()) as buf:
+                goal_main(args + ["--preview"], root=root)
+            preview = json.loads(buf.getvalue())
+            self.assertEqual(store.path.read_bytes(), before)
+            self.assertIn("C1", preview["remaining_checks"])
+            with redirect_stdout(io.StringIO()):
+                goal_main(args, root=root)
+            self.assertEqual(
+                json.loads(store.path.read_text())["round"], preview["new_round"]
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

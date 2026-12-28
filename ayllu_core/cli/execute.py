@@ -156,6 +156,10 @@ def run_job(
             from ayllu_core.coordination.reviewers import Router
 
             route["validator"] = Router(g).independent(key, route["agent"])
+        if not route["validator"]:
+            raise ValueError(
+                "No independent reviewer available. Retry when an eligible peer returns"
+            )
         agent = route["agent"]
         if retry:
             g.setdefault("conflict_attempts", {})[run_id] = {

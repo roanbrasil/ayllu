@@ -143,7 +143,8 @@ def bottlenecks(g, now, threshold=1800):
             continue
         reviewers = outstanding(job)
         if not job.get("reviewers") and not reviewers:
-            reviewers = [Router(g, now).independent(key, job["agent"])]
+            peer = Router(g, now).independent(key, job["agent"])
+            reviewers = [peer] if peer else []
         pending += 1
         for reviewer in reviewers:
             totals[reviewer]["pending"] += 1
@@ -198,6 +199,17 @@ def requests(g, state, now):
     if view(g)["status"] == "production_ready":
         return {}
     pending = {}
+    oldest = {}
+
+    def offer(peer, action, key, work):
+        rank = (
+            work.get("submitted_at") if work.get("submitted_at") is not None else now,
+            key,
+        )
+        if peer not in oldest or rank < oldest[peer]:
+            oldest[peer] = rank
+            pending[peer] = (action, key)
+
     for key, i in g["items"].items():
         if g.get("progress", {}).get(key, {}).get("phase") == "operator":
             continue
@@ -205,18 +217,22 @@ def requests(g, state, now):
             continue
         work = i.get("work", {})
         owner = work.get("agent", i["owner"])
+        if work.get("review_hold"):
+            continue
         if work.get("status") in ("submitted", "draft"):
             if work.get("reviewers"):
                 for peer in work["reviewers"]:
                     if peer not in work["approvals"]:
-                        pending[peer] = (
+                        offer(
+                            peer,
                             "review" if peer in work["acknowledged"] else "receipt",
                             key,
+                            work,
                         )
                 continue
             reviewer = work.get("validator") or Router(g, now).independent(key, owner)
             if reviewer in REVIEWERS:
-                pending[reviewer] = ("review", key)
+                offer(reviewer, "review", key, work)
         elif (
             owner in REVIEWERS
             and work.get("status") != "reviewed"
@@ -383,11 +399,22 @@ def rebalance(g, now):
             or item.get("closure") == "maintainer"
             or job.get("approvals")
             or job.get("previous_reviewer")
-            or len(job["reviewers"]) != 1
         ):
             continue
+        if job.get("review_hold"):
+            peer = Router(g, now).independent(key, job["agent"])
+            if peer:
+                del job["review_hold"]
+                job.update(reviewers=[peer], reassigned_at=now)
+                log(g, "chair", "review_resumed", key, peer)
+                g["pending"][-1].update(item=key, target=peer)
+            continue
+        if len(job["reviewers"]) != 1:
+            continue
         old = job["reviewers"][0]
-        since = job.get("acknowledged", {}).get(old, job["submitted_at"])
+        since = job.get("acknowledged", {}).get(
+            old, job.get("reassigned_at", job["submitted_at"])
+        )
         if now - since < TTL or not unavailable(g, old, now):
             continue
         options = [

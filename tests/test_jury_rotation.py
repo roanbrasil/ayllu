@@ -134,3 +134,43 @@ class Rotation(unittest.TestCase):
                 self.assertEqual(g["jury"], result["reviewers"])
                 self.assertEqual(g["juror_model"], MODEL)
                 self.assertEqual(len(g["jury_changes"]), 1)
+
+    def test_changed_item(self):
+        g = self.g
+        g["items"]["C1"]["resolution"]["reference"] = "replaced"
+        with self.assertRaises(ValueError):
+            self.cast("gemini", "approve")
+        self.cast("gemini", "recommend")
+        self.assertEqual(list(g["recommendations"]), ["gemini"])
+        self.assertFalse(g["votes"])
+
+    def test_log_replaced(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from ayllu_core.coordination.goals import log_digests, refresh_decisions
+
+        g = self.g
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / ("a" * 64) / ("b" * 32)
+            folder.mkdir(parents=True)
+            log = folder / "test.log"
+            log.write_text("passed")
+            g["operations"] = {
+                "plan": folder.parent.name,
+                "run": folder.name,
+                "checks": g["checks"],
+                "artifacts": log_digests(folder, g["checks"]),
+            }
+            from ayllu_core.coordination.goals import evidence
+
+            g["decision_evidence"] = evidence(g)
+            epoch = g["round"]
+            refresh_decisions(g, root)
+            self.assertEqual(g["round"], epoch)
+            log.write_text("failed")
+            refresh_decisions(g, root)
+            self.assertNotEqual(g["round"], epoch)
+            self.assertFalse(g["recommendations"] or g["votes"])
+            self.assertIn("evidence", g["candidate_fault"])

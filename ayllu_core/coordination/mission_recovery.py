@@ -157,6 +157,14 @@ def distribute(store, team, head, run_id):
             assignments.append((key, owner, reviewer))
         messages = []
         for key, owner, reviewer in assignments:
+            if not reviewer:
+                messages.append(
+                    (
+                        owner,
+                        f"Handle {key}. Independent review will resume when a peer returns.",
+                    )
+                )
+                continue
             messages.append((owner, f"Handle {key}. Report evidence to {reviewer}."))
             if passed:
                 messages.append(

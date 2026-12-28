@@ -81,4 +81,10 @@ class Router:
         item = self.g["items"][key]
         if item.get("closure") == "maintainer":
             raise ValueError("Private review requires a maintainer")
-        return self.choose(key, exclude=(agent, item.get("agent")))
+        options = [
+            r
+            for r in REVIEWERS
+            if r not in (agent, item.get("agent"))
+            and not unavailable(self.g, r, self.now)
+        ]
+        return self.choose(key, options) if options else None

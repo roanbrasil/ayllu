@@ -558,3 +558,31 @@ is exploratory and the archived reviewers did not author these patches.
 
 The monitor's offline disclosure uses the same frozen run and shows
 assigned versus held-out counts. Its results never enter readiness checks.
+
+## Compare private ballots with a second round (#132)
+
+Seal the blind baseline before presenting arguments to the panel. The command
+verifies the grid archive and prints only its commitment. Keep the archive
+away from participants during the first round.
+
+```sh
+./ayllu lab deliberation examples/lab/grid-113 > blind.json
+seal=$(python -c 'import json; print(json.load(open("blind.json"))["seal"])')
+./ayllu lab deliberation examples/lab/grid-113 --seal "$seal"
+./ayllu lab deliberation examples/lab/grid-113 --seal "$seal" --after discussion.json
+```
+
+For the last command supply a JSON object with exactly two fields. Set
+`seal` to the saved digest and `votes` to a map of every task ID from T00
+through T99 to three booleans in the original seat order (3, 4, 5).
+Use null for an abstention. Keep the same task, model and seat assignments
+in both rounds. Collect the second votes before revealing the hidden oracle.
+The evaluator checks the commitment and task coverage. The operator remains
+responsible for ballot provenance and the timing of disclosure.
+
+The comparison excludes incomplete pairs from both majority scores. Without
+`--after`, it simulates each voter accepting a reproducible counterexample
+from up to four probes. On grid-113 this changed 23 ballots across 100 tasks,
+corrected six majorities and reversed zero correct majorities. False accepts
+fell from 19 to 13 and false rejects stayed at 13. This measures a scripted
+response to evidence. A live discussion could also introduce errors.
