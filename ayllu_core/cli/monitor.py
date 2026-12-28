@@ -147,6 +147,17 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
     def page():
         return FileResponse(ROOT / "web/monitor.html")
 
+    @app.get("/monitor/jury-lab")
+    def jury_lab():
+        from ayllu_core.evaluation.jury_quality import run
+
+        try:
+            result = run(ROOT / "examples/lab/grid-113")
+        except (KeyError, TypeError, ValueError, OSError) as exc:
+            raise HTTPException(503, "Archived jury unavailable") from exc
+        result["shadow"].pop("decisions")
+        return result
+
     def mission():
         if not store.path.exists():
             raise HTTPException(409, "Create a mission in Goals first.")
@@ -222,7 +233,23 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                         ),
                     ),
                 }
+            from ayllu_core.coordination.provenance import independent
+
+            snapshot = view(g)
+            roles = snapshot["reviewers"]
+            valid = independent(g)
             return {
+                "quality": {
+                    "checks": len(g["checks"]),
+                    "passed": sum(x == "passed" for x in g["checks"].values()),
+                    "reviews": sum(
+                        r in g["recommendations"]
+                        and not g["recommendations"][r].get("generated")
+                        for r in roles
+                    ),
+                    "identity_conflict": not valid,
+                    "seats": roles,
+                },
                 "plan": next_steps(g),
                 "context": profiles(directory(store.room, "kafka")).get(
                     store.thread, {}
@@ -232,7 +259,7 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                 "assistance": list(g.get("assistance", {}).values()),
                 "budget": budget_status(g),
                 "token_report": token_report(g),
-                "candidate_issue": view(g)["candidate_issue"],
+                "candidate_issue": snapshot["candidate_issue"],
                 "development_commit": g.get("development_commit"),
                 "commit": g.get("commit", ""),
                 "checked": c.get("checked"),
@@ -249,9 +276,9 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                 "questions": c.get("questions", {}),
                 "events": events(rows, store.thread),
                 "ttl": TTL,
-                "approvals": len(g["votes"]),
-                "blockers": len(view(g)["blockers"]),
-                "status": view(g)["status"],
+                "approvals": sum(r in g["votes"] for r in roles) if valid else 0,
+                "blockers": len(snapshot["blockers"]),
+                "status": snapshot["status"],
             }
 
     @app.post("/monitor/control")

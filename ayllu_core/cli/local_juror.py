@@ -106,6 +106,7 @@ async def tick(client, http, args):
         inputs=data["prompt_eval_count"],
         outputs=data["eval_count"],
         answer=answer,
+        reported_model=args.model if data.get("model") == args.model else "",
     )
     return result["state"]
 

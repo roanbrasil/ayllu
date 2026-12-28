@@ -525,6 +525,9 @@ def review(
         or len(result["reason"].strip()) < 8
     ):
         raise ValueError("Invalid review")
+    from .provenance import worker_lineage
+
+    result["lineage"] = worker_lineage(model, counts)
     return result
 
 
@@ -765,6 +768,9 @@ def cycle(store, team, plan, contracts):
         ):
             return "stale"
         row = g["progress"][key]
+        row["lineage"] = result.get(
+            "lineage", {"requested": model, "observed": [], "source": "unknown"}
+        )
         reason = result["reason"][:240]
         row["action"] = " ".join(reason.split())
         if result["verdict"] == "error" and reason in COOLDOWNS:
@@ -803,10 +809,11 @@ def cycle(store, team, plan, contracts):
                 key,
                 g["revision"],
                 ticket,
-                f"{model} verified {result['test']}: {reason}",
+                f"{role} verified {result['test']}: {reason}",
             )
             if g.get("coverage", {}).get(key, {}).get("source") == "verified-memory":
                 g["experience_stats"]["accepted"] += 1
+            item["resolution"]["lineage"] = row["lineage"]
             experience.remember(g, key, contracts["items"][key])
             g["workflow"] = workflow.schedule(g["items"], contracts["items"])
             return "accepted"

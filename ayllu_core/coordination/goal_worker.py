@@ -250,7 +250,11 @@ def run_turn(team, store, auto):
                     answer["recommendation"],
                     answer["why"],
                 )
-                g["recommendations"][agent]["generated"] = True
+                from .provenance import worker_lineage
+
+                g["recommendations"][agent].update(
+                    generated=True, lineage=worker_lineage(model, counts)
+                )
                 from .providers import recovered
 
                 recovered(g, agent, started_at)

@@ -523,3 +523,38 @@ cannot authenticate a writer. Editable dependencies can change without
 a version bump. Use `--refresh` after local environment changes or when
 investigating flaky tests. Expired files can be removed manually. Cache
 hits carry no release authority.
+
+## Shared errors and reviewer selection (#130)
+
+```sh
+./ayllu lab jury-quality examples/lab/grid-113
+```
+
+This offline run checks the captured votes and reports the 15 unordered
+pairs of six seats. A pair contributes only when both ballots are present.
+Each row reports the paired denominator, missing cases, both error counts,
+shared false approvals and shared false rejections. The phi coefficient
+measures association between binary error indicators. A constant indicator
+has undefined correlation, shown as null. Correlation can also reflect
+task difficulty. It does not establish causation or independence.
+
+The shadow comparison fixes 70 tasks by a hash of their IDs and reserves
+30 for evaluation. It rotates the author across the three mixed local seats.
+The author owns the task. The three CLI role names stand in for these seats
+to exercise the ordinary router on a fresh, equal-load snapshot for each
+case. No provider comparison follows from these placeholder names. Paused
+roles are excluded. The other rule chooses the eligible peer with the lowest
+smoothed joint error rate with the author on training cases. With fewer than
+20 paired observations for any candidate, it keeps the router choice.
+Ties also keep the router choice. This experiment never dispatches a job.
+
+With all roles available, 13 of 30 choices changed. The existing router
+had three shared errors and the alternative had four. Both had zero missing
+pairs and zero eligibility violations. Simulated mean queue wait was 746 ms
+and 925 ms respectively. The queue model releases all tasks at once to one
+serial worker per seat, in held-out order, using archived inference durations.
+These are simulated waits. Keep the current routing policy. The small split
+is exploratory and the archived reviewers did not author these patches.
+
+The monitor's offline disclosure uses the same frozen run and shows
+assigned versus held-out counts. Its results never enter readiness checks.

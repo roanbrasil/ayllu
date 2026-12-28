@@ -786,3 +786,32 @@ forecast. The protection is neither a provider-side cap nor a guarantee of
 completion. It does not change quorum, votes or permissions.
 
 See the [ranked engineering backlog](PRIORITIES.md) for follow-up work.
+
+## Reviewer identity and model records (#130)
+
+Use one stable operator label for all aliases of the same reviewer.
+For example, add `--reviewer-id reviewer-17` to each relevant MCP server
+launch. The option accepts 1–96 ASCII letters, digits, periods, underscores,
+hyphens and @ signs. Case is ignored. Use a pseudonym. A digest is recorded
+and the raw label is not needed in mission messages. When omitted, the
+reviewer role supplies the label, including for existing records.
+
+Two sessions in the same role still have one vote. Two seats with the same
+configured label cannot make separate recommendations. Approval requires
+the recommending identity. A replacement recommendation clears previous
+votes. Restored conflicts hold release until separate reviewers provide
+fresh recommendations. Labels depend on a trusted operator. They cannot
+detect undisclosed aliases or prove who operates a remote endpoint.
+
+The MCP goal_review tool accepts optional requested_model and reported_model
+fields. Supply the second only when the client knows the model used.
+Each new recommendation or vote carries a lineage record. Client reports
+are labeled separately from managed provider usage. Missing model identity
+stays unknown. Multiple model usage entries identify observed models without
+attributing the entire decision to any single model. Generated summaries
+and recommendations still cannot stand in for independent approval.
+
+Open /monitor to see check counts, independent reviews, current seats and
+protected tokens alongside the candidate, votes, next blocker and spend.
+Expand the offline section to inspect the synthetic [jury comparison](EVALUATION_LAB.md#shared-errors-and-reviewer-selection-130).
+A new web server process is needed to load the updated endpoints.

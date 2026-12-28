@@ -95,23 +95,33 @@ def inspect(g, model, *, admit=True):
     }
 
 
-def begin(g, model):
+def begin(g, model, reviewer_id=None):
     task = inspect(g, model)
     if task["state"] != "ready":
         return task
+    from .provenance import bind
+
+    principal = bind(g, "local", task["phase"], reviewer_id)
     reservation = client_reserve(g, "local", model)
     if reservation["state"] != "reserved":
         return {"state": reservation["state"]}
     task["ticket"] = reservation["ticket"]
     g["local_juror"] = {k: task[k] for k in ("key", "epoch", "phase", "ticket")}
-    g["local_juror"].update(state="pending", model=model, at=time.time())
+    g["local_juror"].update(
+        state="pending", model=model, at=time.time(), reviewer_id=principal
+    )
     return task
 
 
-def finish(g, model, ticket, inputs, outputs, answer):
+def finish(
+    g, model, ticket, inputs, outputs, answer, reviewer_id=None, reported_model=None
+):
+    from .provenance import identity
+
     row = g.get("local_juror", {})
     if (
         row.get("state") != "pending"
+        or row.get("reviewer_id", identity("local")) != identity("local", reviewer_id)
         or row["ticket"] != ticket
         or row["model"] != model
     ):
@@ -129,7 +139,8 @@ def finish(g, model, ticket, inputs, outputs, answer):
     phase = row["phase"]
     reason = answer.get("reason")
     if (
-        answer.get("decision") != phase
+        (reported_model and reported_model != model)
+        or answer.get("decision") != phase
         or answer.get("commit") != g["commit"]
         or not isinstance(reason, str)
         or not 12 <= len(reason.strip()) <= 400
@@ -149,6 +160,8 @@ def finish(g, model, ticket, inputs, outputs, answer):
             "Independent evidence review",
             reason,
             juror_model=model,
+            reviewer_id=reviewer_id,
+            reported_model=reported_model,
         )
         row["state"] = phase
     return {"state": row["state"]}

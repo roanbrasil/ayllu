@@ -76,6 +76,8 @@ def accepted_summary(g):
 
 
 def report(g):
+    from .provenance import independent
+
     snapshot = view(g)
     items = g["items"]
     features = [v for k, v in items.items() if k.startswith("idea-")]
@@ -103,7 +105,8 @@ def report(g):
             and not g["recommendations"][a].get("generated")
         ],
         "approvals": [a for a in snapshot["reviewers"] if a in g["votes"]],
-        "unanimous": all(a in g["votes"] for a in snapshot["reviewers"]),
+        "unanimous": independent(g)
+        and all(a in g["votes"] for a in snapshot["reviewers"]),
     }
     manifest = g.get("manifest") or {}
     data.update(
