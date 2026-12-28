@@ -9,13 +9,22 @@ class BudgetStop(ValueError):
     """A call was not admitted."""
 
 
-def configure(g, limit, reserve=None):
+OPTIONAL = {"summary", "coordinate", "operations", "triage"}
+
+
+def configure(g, limit, reserve=None, review_percent=None):
     if (
         type(limit) != int
         or limit < 0
+        or (
+            review_percent is not None
+            and (type(review_percent) is not int or not 0 <= review_percent <= 100)
+        )
         or (reserve is not None and (type(reserve) != int or reserve < 1))
     ):
-        raise ValueError("Use a nonnegative limit and positive reservation")
+        raise ValueError(
+            "Use a nonnegative limit, positive reservation and review percentage from 0 to 100"
+        )
     state = g.setdefault(
         "token_budget",
         {
@@ -29,7 +38,49 @@ def configure(g, limit, reserve=None):
     state["limit"] = limit
     if reserve is not None:
         state["reserve"] = reserve
+    if review_percent is not None:
+        state["review_percent"] = review_percent
     state.pop("denied", None)
+
+
+def allocation(g, remaining):
+    """Protect outstanding work once, including when reviewers are in flight."""
+    from .goals import jury
+
+    b = g["token_budget"]
+    percent = b["review_percent"]
+    items = {
+        key
+        for key, row in g.get("items", {}).items()
+        if row.get("closure") == "peer" and not row.get("resolution")
+    }
+    seats = set(jury(g)).difference(g.get("recommendations", {}))
+    for hold in b["pending"].values():
+        if hold.get("unconfirmed") or hold.get("round") != g.get("round"):
+            continue
+        route = hold["route"]
+        if route.endswith("/review"):
+            items.discard(hold.get("item"))
+        elif route.endswith("/recommend"):
+            seats.discard(route.partition("/")[0])
+    unit = b["reserve"]
+    estimates = {seat: unit for seat in seats}
+    for route, row in b["usage"].items():
+        agent = route.partition("/")[0]
+        if route.endswith("/review"):
+            unit = max(unit, row["peak"])
+        elif agent in seats and route.endswith("/recommend"):
+            estimates[agent] = max(estimates[agent], row["peak"])
+    demand = unit * len(items) + sum(estimates.values())
+    protected = min(remaining, demand, b["limit"] * percent // 100)
+    return {
+        "percent": percent,
+        "reviews_due": len(items),
+        "recommendations_due": len(seats),
+        "estimated_demand": demand,
+        "protected": protected,
+        "optional_remaining": remaining - protected,
+    }
 
 
 def status(g):
@@ -48,6 +99,11 @@ def status(g):
     )
     return {
         "state": level,
+        **(
+            {"allocation": allocation(g, max(0, left))}
+            if b.get("review_percent")
+            else {}
+        ),
         "spent": b["spent"],
         "limit": b["limit"],
         "held": held,
@@ -68,14 +124,23 @@ def reserve(g, agent, model, phase, item="", retry=False):
         raise ValueError("Unknown mission item")
     route = f"{agent}/{model}/{phase}"
     forecast = max(b["reserve"], b["usage"].get(route, {}).get("peak", 0))
-    if forecast > status(g)["remaining"]:
+    current = status(g)
+    if forecast > current["remaining"]:
         b["denied"] = {"route": route, "tokens": forecast}
+        return False
+    if (
+        phase in OPTIONAL
+        and "allocation" in current
+        and forecast > current["allocation"]["optional_remaining"]
+    ):
+        b["denied"] = {"route": route, "tokens": forecast, "reason": "review_capacity"}
         return False
     ticket = uuid.uuid4().hex
     b["pending"][ticket] = {
         "route": route,
         "tokens": forecast,
         "at": time.time(),
+        "round": g.get("round"),
         "item": item,
         "retry": retry,
     }

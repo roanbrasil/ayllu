@@ -112,7 +112,7 @@ def eligible(g, agent):
     return previous.get("count", 1) < 3 and time.time() >= previous.get("retry_at", 0)
 
 
-def next_turn(g, available, auto):
+def next_turn(g, available, auto, excluded=()):
     if view(g)["status"] == "production_ready":
         return None
     data = public_snapshot(g)
@@ -124,7 +124,7 @@ def next_turn(g, available, auto):
     if not auto:
         return None
     for agent in REVIEWERS:
-        if agent not in g.get("jury", REVIEWERS):
+        if agent in excluded or agent not in g.get("jury", REVIEWERS):
             continue
         if agent in g["recommendations"] or not eligible(g, agent):
             continue
@@ -146,16 +146,25 @@ def run_turn(team, store, auto):
         need_local = eligible(g, "local")
     available = need_local and capacity()
     with store.transaction() as g:
-        turn = next_turn(g, available, auto)
-        if not turn:
-            return
-        route, phase, data = turn
-        agent, model = route["agent"], route["model"]
         from ayllu_core.coordination.budget import account, reserve
 
-        ticket = reserve(g, agent, model, phase)
-        if ticket is False:
-            return
+        # A denied summary or expensive route must not starve a cheaper review.
+        excluded = set()
+        while True:
+            turn = next_turn(g, available, auto, excluded)
+            if not turn:
+                return
+            route, phase, data = turn
+            agent, model = route["agent"], route["model"]
+            if agent in excluded:
+                return
+            ticket = reserve(g, agent, model, phase)
+            if ticket is not False:
+                break
+            if not auto:
+                return
+            available = False
+            excluded.add(agent)
         started_at = time.time()
         epoch = g["round"]
         count = g["attempts"].get(agent, {}).get("count", 0) + 1

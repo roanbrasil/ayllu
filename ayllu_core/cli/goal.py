@@ -203,6 +203,11 @@ def main(argv=None, *, root=STATE):
     budget.add_argument("--room", default="kafka-demo")
     budget.add_argument("--limit", type=int)
     budget.add_argument("--reserve", type=int)
+    budget.add_argument(
+        "--review-percent",
+        type=int,
+        help="Protect up to 0–100 percent of the limit from optional calls (0 disables)",
+    )
     budget.add_argument("--settle", metavar="TICKET")
     budget.add_argument("--tokens", type=int)
     isolated = sub.add_parser("isolate", help="Select a detached validation checkout")
@@ -369,12 +374,15 @@ def main(argv=None, *, root=STATE):
             from ayllu_core.coordination.budget import configure, settle, status
 
             if (args.settle is None) != (args.tokens is None) or (
-                args.reserve is not None and args.limit is None
+                (args.reserve is not None or args.review_percent is not None)
+                and args.limit is None
             ):
-                parser.error("Pair --settle with --tokens and --reserve with --limit")
+                parser.error(
+                    "Pair --settle with --tokens and --reserve/--review-percent with --limit"
+                )
             with store.transaction() as g:
                 if args.limit is not None:
-                    configure(g, args.limit, args.reserve)
+                    configure(g, args.limit, args.reserve, args.review_percent)
                 if args.settle is not None:
                     settle(g, args.settle, [(args.tokens, 0)])
                 data = status(g)
