@@ -844,3 +844,23 @@ Inspect the seats, discarded decisions, outstanding checks and projected
 round. An authorized operator can repeat the same command without
 `--preview`. A stale round is rejected. The new jury must submit three
 fresh recommendations and three approvals. Private sign-off stays separate.
+
+## Healthy heartbeat and missing receipt (#134)
+
+Open Mission Control at `/monitor` and select a reviewer. The last confirmed
+request is the cursor of the coordination message acknowledged by that
+reviewer. A new request starts a 15-minute timer. Replacing the request in
+the same round preserves the timer until the reviewer confirms the latest
+cursor. Heartbeats and session refreshes only update presence.
+
+When presence is fresh and the timer expires, the monitor shows the
+reviewer, pending request and seconds overdue. The Guardian uses its
+bounded assistance workflow. Only the recipient can confirm the request.
+Read the inbox, check the latest handoff in `goal_status`, then send
+`mission_heartbeat` with the actual mode and the request cursor as `ack`.
+This receipt leaves task ownership, evidence and jury votes unchanged.
+
+Inspect `supervisor.inboxes` in `/monitor/state` for the per-reviewer
+snapshot. The indicator measures coordination receipts. It cannot tell
+whether someone read a message but forgot to confirm it. Unrelated room
+traffic does not count as work awaiting confirmation.

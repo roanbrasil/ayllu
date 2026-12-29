@@ -93,3 +93,24 @@ class LiveMap(unittest.TestCase):
         self.assertTrue(lab["simulation_only"])
         self.assertNotIn("decisions", lab["shadow"])
         self.assertEqual(len(lab["pairs"]), 15)
+
+    def test_live_inbox_warning(self):
+        now = time.time()
+        c = self.g["coordination"]
+        c["handoffs"] = {
+            "codex": {
+                "cursor": 34,
+                "last_ack": 22,
+                "at": now - 940,
+                "round": self.g["round"],
+            }
+        }
+        c["peers"]["codex"] = {"at": now - 3, "mode": "working"}
+        self.store.path.write_text(json.dumps(self.g))
+        response = self.client.get("/monitor/state").json()
+        inbox = response["supervisor"]["inboxes"]["codex"]
+        self.assertEqual(inbox["status"], "stalled")
+        self.assertEqual(inbox["last_ack"], 22)
+        self.assertEqual(inbox["pending"], 34)
+        self.assertGreaterEqual(inbox["overdue_s"], 40)
+        self.assertEqual(response["agents"]["codex"]["mode"], "working")

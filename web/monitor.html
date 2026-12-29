@@ -138,7 +138,13 @@ function inspect(){
  for(const [id,q] of Object.entries(data.questions||{}).slice(-5)) field('Question #'+id,'Waiting for '+q.waiting.join(', '))
  $('hint').textContent='The watcher checks presence every minute. A running watcher does not guarantee model availability.'
  }else{
- field('Last signal',fmt(a.at));field('Last agent report',fmt(a.reported||a.at));field('Expires',a.at?fmt(a.at+data.ttl):'—');field('Expected finish',a.due&&a.due<now?'Overdue · '+fmt(a.due):fmt(a.due));field('Waiting for',a.target?a.target.split(',').map(t=>names[t]).join(', '):'—');field('Pending request',a.pending?'#'+a.pending:'—')
+ field('Last signal',fmt(a.at));field('Last agent report',fmt(a.reported||a.at));field('Expires',a.at?fmt(a.at+data.ttl):'—');field('Expected finish',a.due&&a.due<now?'Overdue · '+fmt(a.due):fmt(a.due));field('Waiting for',a.target?a.target.split(',').map(t=>names[t]).join(', '):'—');
+ const inbox=data.supervisor?.inboxes?.[role]
+ if(inbox){
+ field('Last confirmed request',inbox.last_ack?'#'+inbox.last_ack:'No receipt yet')
+ field('Pending request',inbox.pending?'#'+inbox.pending:'—')
+ if(inbox.status==='stalled')field('Inbox stalled',inbox.overdue_s+' s overdue · Read inbox and acknowledge the latest request')
+ }
  for(const [key,job] of Object.entries(data.supervisor?.assignments||{})) if(job.owner===role) field(key+' · '+({stalled:'Stalled',checkpoint_due:'Checkpoint due',working:'Working'})[job.state],Math.floor(job.age_s/60)+' min since '+(job.proof?'last evidence':'claim · no evidence yet'))
  if(a.review_error) field('Automated review',({PolicyBlocked:'Blocked by local permissions',AuthenticationRequired:'Login required',FileNotFoundError:'Client missing',QuotaExhausted:'Provider quota exhausted',RateLimited:'Too many requests',ProviderUnavailable:'Provider or model unavailable',ReconnectTimeout:'MCP check-in timed out'})[a.review_error])
  if(a.retry_after_s>0) field('Next eligible attempt', 'In '+Math.ceil(a.retry_after_s/60)+' min')
@@ -217,6 +223,8 @@ function draw(d){
  $('back').href='/activity?thread='+encodeURIComponent(d.thread);$('mission').textContent=(d.context?.title?d.context.title+' · ':'')+d.thread+' / '+d.room+' / '+d.commit.slice(0,12)+(d.development_commit?' · Development '+d.development_commit.slice(0,12):'')+(d.candidate_issue?' · '+d.candidate_issue:'')+(d.assistance?.length?' · Follow-up: '+d.assistance.map(x=>x.owner).join(', '):'')
  $('sync').textContent='Updated '+new Date().toLocaleTimeString()+' · 5s refresh'
  $('error').textContent=!d.online?'Kafka unavailable · Showing last known messages':d.error?'Coordinator poll failed. Check watcher logs.':''
+ const stalled=Object.entries(d.supervisor?.inboxes||{}).filter(([,v])=>v.status==='stalled')
+ if(d.online&&stalled.length)$('error').textContent+=' Inbox stalled despite heartbeat · '+stalled.map(([role,v])=>names[role]+' #'+v.pending+' ('+v.overdue_s+' s overdue)').join(', ')
  $('broker').textContent=d.online?'Online':'Offline'
  $('fresh').textContent=Object.values(d.agents).filter(a=>a.at&&a.mode!=='expired').length+' / 3'
  const p=d.plan

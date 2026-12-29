@@ -1,7 +1,7 @@
 """Persist bounded assistance requests separately from ticket ownership."""
 
 from ayllu_core.coordination.goals import REVIEWERS, digest
-from ayllu_core.coordination.pulse import TTL
+from ayllu_core.coordination.pulse import TTL, inbox_health
 
 
 def progress(g):
@@ -38,13 +38,18 @@ def dispatch(g, active, now):
                     f"Request {cursor} needs a reply from {role}. Confirm the missing input or provide a verifiable reference.",
                 )
     for role, h in pulse.get("handoffs", {}).items():
-        if (
-            role in REVIEWERS
-            and h.get("round") == g["round"]
-            and "ack" not in h
-            and now - h.get("since", h["at"]) >= TTL
-        ):
-            pending[f"handoff-{role}-{h.get('item', '')}-{h.get('action', '')}"] = (
+        if role not in REVIEWERS:
+            continue
+        inbox = inbox_health(pulse, role, g["round"], now)
+        since = h.get("unconfirmed_since", h.get("since", h.get("at")))
+        case_key = f"inbox-{role}-{since}"
+        if inbox["status"] == "stalled":
+            pending[case_key] = (
+                [role],
+                f"{role} heartbeat is fresh but request {inbox['pending']} remains unconfirmed. Only {role} may confirm its latest request via mission_heartbeat after reading inbox. Check access if assisting.",
+            )
+        elif inbox["status"] == "unconfirmed":
+            pending[case_key] = (
                 [role],
                 f"Confirm the outstanding handoff for {role} and report the missing input.",
             )
