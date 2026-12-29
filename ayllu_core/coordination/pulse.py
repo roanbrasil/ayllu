@@ -21,6 +21,38 @@ COOLDOWN = 1800
 REMIND_AFTER = 660
 
 
+def inbox_health(state, role, epoch, now):
+    """Track confirmed requests, never infer reads from the room offset."""
+    h = state.get("handoffs", {}).get(role, {})
+    confirmed = h.get("cursor") if "ack" in h else h.get("last_ack")
+    pending = "ack" not in h and h.get("round") == epoch and bool(h)
+    since = h.get("unconfirmed_since", h.get("since", h.get("at", now)))
+    age = max(0, now - since) if pending else 0
+    stamp = state.get("peers", {}).get(role, {}).get("at")
+    fresh = stamp is not None and 0 <= now - stamp < TTL
+    status = "confirmed" if confirmed is not None else "unknown"
+    if pending:
+        status = "waiting" if age < TTL else "stalled" if fresh else "unconfirmed"
+    return {
+        "status": status,
+        "last_ack": confirmed,
+        "pending": h.get("cursor") if pending else None,
+        "overdue_s": int(max(0, age - TTL)),
+        "heartbeat_fresh": fresh,
+    }
+
+
+def receipt_history(previous, epoch, sent):
+    if "ack" in previous:
+        return {"last_ack": previous["cursor"], "unconfirmed_since": sent}
+    since = sent
+    if previous.get("round") == epoch:
+        since = previous.get(
+            "unconfirmed_since", previous.get("since", previous.get("at", sent))
+        )
+    return {"last_ack": previous.get("last_ack"), "unconfirmed_since": since}
+
+
 def ingest(state, rows, thread, now):
     for row in rows:
         if row["cursor"] <= state["cursor"]:
@@ -551,6 +583,7 @@ def coordinate_once(store, team, choose):
             and not previous.get("ack")
         )
         handoffs[agent] = {
+            **receipt_history(previous, g["round"], sent),
             "item": item,
             "round": g["round"],
             "since": previous["since"] if same else sent,

@@ -83,6 +83,10 @@ def progress_signals(g, now):
 def snapshot(path, now, g=None):
     from ayllu_core.cli.doctor import held
 
+    from .pulse import REVIEWERS, inbox_health
+
+    goal = g or {}
+
     data = read_health(path.with_suffix(".juror-health"))
     running = held(path.with_suffix(".juror-lock"))
     age = now - data.get("at", 0)
@@ -94,6 +98,12 @@ def snapshot(path, now, g=None):
         validation["state"] = "offline"
     validation.pop("checkout", None)
     return {
+        "inboxes": {
+            role: inbox_health(
+                goal.get("coordination", {}), role, goal.get("round"), now
+            )
+            for role in REVIEWERS
+        },
         "local_juror": data,
         "assignments": progress_signals(g or {}, now),
         "validation": validation,
