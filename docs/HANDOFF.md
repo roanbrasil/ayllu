@@ -864,3 +864,31 @@ Inspect `supervisor.inboxes` in `/monitor/state` for the per-reviewer
 snapshot. The indicator measures coordination receipts. It cannot tell
 whether someone read a message but forgot to confirm it. Unrelated room
 traffic does not count as work awaiting confirmation.
+
+## Confirm MCP work access after reconnect (#136)
+
+Open Mission Control, select the agent and inspect **MCP work access**.
+The bounded check-in can read the mission and publish a recovery note.
+Its permissions stay restricted. A heartbeat, inbox read, note or successful
+process exit leaves access limited. Provider cooldowns remain independent.
+
+The coordinator records the required capability when reserving the probe.
+A pending work or review handoff pins the item for this check. Without
+a specific handoff, the next qualifying roadmap action can serve as proof.
+
+| Scope | Successful MCP action |
+| --- | --- |
+| Work | New claim via `roadmap_next` or `roadmap_work`, verified checkpoint or submission |
+| Review | Independent acceptance, return or draft verification via `roadmap_work` |
+
+Use the ordinary task workflow. Never create a dummy task, approve work
+or send a verdict solely to clear this indicator. Resuming a ticket,
+acknowledging a handoff and renewing a lease leave the indicator limited.
+A failed action produces no receipt. The mission stores the proof action,
+item, time and source round without copying evidence text into recovery state.
+
+The indicator describes the role in this mission. Different clients using
+the same role can supply the proof. It does not attest to a particular
+process or grant additional permissions. A changed revision, run or jury
+round makes a previous receipt stale. A successful acceptance that rotates
+the ballot records the resulting round in the same transaction.
