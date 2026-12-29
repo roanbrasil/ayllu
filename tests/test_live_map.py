@@ -114,3 +114,19 @@ class LiveMap(unittest.TestCase):
         self.assertEqual(inbox["pending"], 34)
         self.assertGreaterEqual(inbox["overdue_s"], 40)
         self.assertEqual(response["agents"]["codex"]["mode"], "working")
+
+    def test_readonly_recovery_is_limited(self):
+        self.g["reconnect"] = {
+            "codex": {
+                "mission": self.g["id"],
+                "round": self.g["round"],
+                "revision": self.g["revision"],
+                "status": "review_received",
+                "required": "review",
+            }
+        }
+        self.store.path.write_text(json.dumps(self.g))
+        agent = self.client.get("/monitor/state").json()["agents"]["codex"]
+        self.assertEqual(agent["work_access"], "limited")
+        self.assertEqual(agent["required_scope"], "review")
+        self.assertEqual(agent["recovery"], "limited")

@@ -79,7 +79,8 @@ class Recovery(unittest.TestCase):
         self.assertTrue(reserve(self.g, "codex", 2200, manual=True))
         event.update(timestamp=2201, text="[recovery] token result")
         finish(self.store, "codex", 2200, 1)
-        self.assertNotIn("codex", self.g["client_access"])
+        self.assertIn("codex", self.g["client_access"])
+        self.assertEqual(self.g["reconnect"]["codex"]["status"], "limited")
         self.assertFalse(self.g["votes"])
 
     @patch("ayllu_core.cli.reconnect.checkin", return_value="timeout")
@@ -92,3 +93,64 @@ class Recovery(unittest.TestCase):
         self.assertFalse(reserve(self.g, "codex", 2180))
         self.state.update(checked=2220)
         self.assertTrue(reserve(self.g, "codex", 2220))
+
+    @patch("time.time", return_value=2001)
+    def test_signal_and_existing_lease_are_not_work(self, _):
+        from ayllu_core.cli.reconnect import tick
+        from ayllu_core.coordination.reconnect_scope import access, mcp_next, mcp_work
+
+        self.job["expires"] = 2500
+        self.assertTrue(reserve(self.g, "codex", 2000))
+        attempt = self.g["reconnect"]["codex"]
+        attempt["status"] = "awaiting_recovery"
+        self.send("[heartbeat] working", 2001)
+        tick(self.store, ["codex"])
+        self.assertEqual(attempt["status"], "limited")
+        mcp_next(self.g, "codex", "")
+        self.assertEqual(access(self.g, "codex"), "limited")
+        with self.assertRaises(ValueError):
+            mcp_work(self.g, "codex", "submit", "idea-a", "", "incorrect", "proof")
+        self.assertEqual(access(self.g, "codex"), "limited")
+        self.g["clean"] = True
+        mcp_work(self.g, "codex", "submit", "idea-a", "", "x", "report")
+        self.assertEqual(access(self.g, "codex"), "scoped_confirmed")
+        self.assertNotIn("report", str(attempt))
+        self.g["revision"] = "changed"
+        self.assertEqual(access(self.g, "codex"), "stale")
+
+    def test_claim_scope(self):
+        from ayllu_core.coordination.reconnect_scope import access, mcp_next, mcp_work
+
+        self.state["handoffs"] = {
+            "codex": {"item": "idea-a", "action": "progress", "round": self.g["round"]}
+        }
+        self.g["items"]["idea-a"] = {"owner": "codex"}
+        self.g["items"]["idea-b"] = {"owner": "codex"}
+        self.assertTrue(reserve(self.g, "codex", 2000))
+        work = mcp_work(self.g, "codex", "claim", "idea-b", "", "", "")
+        self.assertEqual(access(self.g, "codex"), "limited")
+        mcp_work(self.g, "codex", "release", "idea-b", "", work["ticket"], "released")
+        self.assertEqual(mcp_next(self.g, "codex", "")["item"], "idea-a")
+        self.assertEqual(access(self.g, "codex"), "scoped_confirmed")
+        self.assertEqual(self.g["reconnect"]["codex"]["proof"]["action"], "claim")
+
+    def test_review_needs_a_verdict(self):
+        from ayllu_core.coordination.reconnect_scope import access, mcp_work
+
+        self.state["handoffs"] = {
+            "codex": {"item": "idea-a", "action": "review", "round": self.g["round"]}
+        }
+        self.job.update(
+            agent="claude",
+            status="submitted",
+            reviewers=["codex"],
+            acknowledged={},
+            approvals={},
+        )
+        self.g.update(clean=True, checks={"suite": "passed"})
+        self.assertTrue(reserve(self.g, "codex", 2000))
+        mcp_work(self.g, "codex", "acknowledge", "idea-a", "", "x", "")
+        self.assertEqual(access(self.g, "codex"), "limited")
+        mcp_work(self.g, "codex", "accept", "idea-a", "", "x", "checked suite")
+        self.assertEqual(access(self.g, "codex"), "scoped_confirmed")
+        self.assertFalse(self.g["votes"])

@@ -15,10 +15,10 @@ from ayllu_core.coordination.providers import (
     COOLDOWNS,
     TRANSIENT,
     failed,
-    recovered,
     recovery_block,
 )
 from ayllu_core.coordination.pulse import TTL
+from ayllu_core.coordination.reconnect_scope import current, scope
 from ayllu_core.runtime.workers import classify_failure
 
 
@@ -73,7 +73,12 @@ def reserve(g, role, now, *, manual=False):
         delay = 300 if peer.get("mode") == "blocked" else TTL
     if now - previous.get("at", -TTL) < delay:
         return False
+    required, item = scope(g, role)
     attempts[role] = {
+        "required": required,
+        "item": item,
+        "revision": g["revision"],
+        "run": (g.get("manifest") or {}).get("run"),
         "signal": at,
         "at": now,
         "status": "starting",
@@ -221,8 +226,14 @@ def tick(store, roles):
                 and state.get("peers", {}).get(role, {}).get("mode") != "blocked"
                 and state.get("peers", {}).get(role, {}).get("at", 0) > old["at"]
             ):
-                old["status"] = "signal_received"
-            elif (
+                old["signal_at"] = state["peers"][role]["at"]
+                if old["status"] in (
+                    "awaiting_heartbeat",
+                    "awaiting_recovery",
+                    "signal_received",
+                ):
+                    old["status"] = "limited"
+            if (
                 old
                 and now - old["at"] > 180
                 and old["status"]
@@ -263,7 +274,7 @@ def finish(store, role, now, cursor):
         attempt = g.get("reconnect", {}).get(role, {})
         if attempt.get("at") != now or attempt.get("status") != "starting":
             return
-        if attempt.get("round") != g["round"] or attempt.get("mission") != g["id"]:
+        if not current(g, attempt):
             attempt["status"] = "stale"
             return
         attempt["status"] = status
@@ -275,7 +286,8 @@ def finish(store, role, now, cursor):
         if reason in COOLDOWNS:
             failed(g, role, reason, time.time())
         elif status == "review_received":
-            recovered(g, role, now)
+            status = "limited"
+            attempt.update(status=status, receipt="review_received")
     print(role, status, flush=True)
 
 

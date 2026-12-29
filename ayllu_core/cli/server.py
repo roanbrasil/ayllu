@@ -489,10 +489,10 @@ def closure_status(thread: str) -> dict[str, Any]:
 @server.tool()
 def roadmap_next(thread: str, revision: str) -> dict[str, Any]:
     """Atomically claim one assigned or available review item, or return the existing lease."""
-    from ayllu_core.coordination.assignments import next_assignment
+    from ayllu_core.coordination.reconnect_scope import mcp_next
 
     with mission(thread).transaction() as state:
-        result = next_assignment(state, args.agent, revision)
+        result = mcp_next(state, args.agent, revision)
     if result.get("item"):
         from ayllu_core.coordination.heartbeat import announce_work
 
@@ -548,10 +548,10 @@ def roadmap_work(
     goal_status revision. Submit and review with concise, non-sensitive evidence.
     Renewals do not extend the evidence deadline. For longer work, checkpoint with evidence
     commit:<full sha> or file:<name> under .state/checkpoints/<ticket>/ before 20 minutes pass."""
-    from ayllu_core.coordination.assignments import transition
+    from ayllu_core.coordination.reconnect_scope import mcp_work
 
     with mission(thread).transaction() as state:
-        result = transition(
+        result = mcp_work(
             state,
             args.agent,
             action,
