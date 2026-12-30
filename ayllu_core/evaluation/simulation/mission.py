@@ -30,6 +30,7 @@ class Mission:
         g = self.g = goals.create(
             "/simulation", "offline", "Validate fixture", ["Review synthetic change"]
         )
+        g["offline_simulation"] = True
         closure.configure(g, [])
         g["items"]["C1"]["owner"] = self.author
         g.update(

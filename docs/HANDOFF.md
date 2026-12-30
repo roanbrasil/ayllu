@@ -920,3 +920,34 @@ Run the weekly clock fixture without contacting a provider.
 ```sh
 python -m unittest tests.test_progress.Progress.test_weekly_reset_probe
 ```
+
+## Share a recovery window across missions (#140)
+
+For two rooms that use the same provider account on one installation,
+set the same non-secret label in both Guardian environments and their
+workers. Include Mission Control so it can display the same deadline.
+
+```sh
+export AYLLU_PROBE_ACCOUNT_CODEX=engineering
+export AYLLU_PROBE_ACCOUNT_CLAUDE=engineering
+export AYLLU_PROBE_ACCOUNT_GEMINI=research
+```
+
+Configure only the roles you use. Each role has its own namespace, so
+Codex and Claude remain independent even with matching labels. Use distinct
+labels for different accounts and never use an API key. Without a label,
+cooldowns stay local to the mission.
+
+On a quota, rate limit or provider outage, Ayllu shares the deadline
+through `.state/provider-probes.sqlite3`. The database holds a digest of the
+role and label, an error category, a deadline and a probe timestamp.
+Authentication errors and local permission failures remain mission-specific.
+The first eligible caller takes the five-minute window in a SQLite write
+transaction. Other rooms wait without launching a second probe. A matching
+successful worker response clears the shared outage. A read-only reconnect
+cannot clear it. A crash leaves the window to expire. If the database cannot
+be accessed, the configured client defers the probe.
+
+This coordinates processes sharing the same local state directory. Separate
+hosts and independent checkouts have separate windows. Sharing a window
+never transfers a task, a vote or access rights between rooms.

@@ -742,7 +742,8 @@ def cycle(store, team, plan, contracts):
         task = item["text"]
         from .providers import reserve_probe
 
-        reserve_probe(g, role, now)
+        if not reserve_probe(g, role, now):
+            return "access_required"
         count_key = digest([run, key])
         g["progress_calls"][count_key] = g["progress_calls"].get(count_key, 0) + 1
         analysis_only = attempt >= 3

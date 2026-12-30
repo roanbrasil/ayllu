@@ -74,7 +74,8 @@ def reserve(g, role, now, *, manual=False):
         delay = 300 if peer.get("mode") == "blocked" else TTL
     if now - previous.get("at", -TTL) < delay:
         return False
-    reserve_probe(g, role, now)
+    if not reserve_probe(g, role, now):
+        return False
     required, item = scope(g, role)
     attempts[role] = {
         "required": required,
