@@ -133,6 +133,8 @@ function inspect(){
  if(data.triage?.first){field('Last decision',data.triage.sender==='local'?'Qwen':'Fallback coordinator');field('Priority',names[data.triage.first]+' · '+data.triage.focus);field('Decided at',fmt(data.triage.at))}
  field('Last poll',fmt(data.checked));field('Watcher',data.services.watch?'Running':'Stopped');field('Reviewer monitor',data.services.monitor?'Running':'Stopped')
  const health=data.supervisor;if(health){field("Local juror",health.local_juror.health+" · "+(health.local_juror.state||"no signal"));field("Validation worker",health.validation.state||"not supervised");if(health.validation.state==="backoff")field("Retry after "+health.validation.reason,fmt(health.validation.retry_at))}
+ const owner=health?.guardian_owner
+ if(owner){field('Guardian owner',(owner.unit||owner.source)+' · PID '+(owner.pid||'unknown'));field('Safe handoff',owner.handoff)}
  if(data.plan){field('Next step',data.plan.next);field('Candidate',data.plan.candidate?.slice(0,12)||'Unknown');field('Operations',data.plan.tested?.slice(0,12)||'Unknown');for(const msg of data.plan.warnings)field('Check',msg)}
  for(const [pair,last] of Object.entries(data.channels||{})) field(pair,'#'+last.cursor+' · '+last.sender)
  for(const [id,q] of Object.entries(data.questions||{}).slice(-5)) field('Question #'+id,'Waiting for '+q.waiting.join(', '))

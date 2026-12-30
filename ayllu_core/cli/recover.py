@@ -1,7 +1,6 @@
 """Own a validation worker for one explicitly trusted release branch."""
 
 import argparse
-import fcntl
 import os
 import signal
 import subprocess
@@ -105,8 +104,9 @@ def run(args, store, parser):
         raise SystemExit
 
     signal.signal(signal.SIGTERM, shutdown)
-    with store.path.with_suffix(".recovery").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    from ayllu_core.coordination.ownership import exclusive
+
+    with exclusive(store.path, "recovery"):
         with store.transaction() as current:
             integration.recover_interrupted(current)
         team = Team("kafka", args.room, "langchain")

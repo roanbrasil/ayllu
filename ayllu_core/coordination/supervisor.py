@@ -83,6 +83,7 @@ def progress_signals(g, now):
 def snapshot(path, now, g=None):
     from ayllu_core.cli.doctor import held
 
+    from .ownership import owner
     from .pulse import REVIEWERS, inbox_health
 
     goal = g or {}
@@ -98,6 +99,7 @@ def snapshot(path, now, g=None):
         validation["state"] = "offline"
     validation.pop("checkout", None)
     return {
+        "guardian_owner": owner(path),
         "inboxes": {
             role: inbox_health(
                 goal.get("coordination", {}), role, goal.get("round"), now

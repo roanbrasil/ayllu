@@ -180,12 +180,9 @@ def main():
     if plan.is_relative_to(repo) or plan.is_relative_to(args.repo.resolve()):
         parser.error("Use a trusted plan outside the checkout")
     lock_path = loop_path(repo, args.room, args.thread).with_name("lock")
-    with store.path.with_suffix(".guardian").open("a") as guard:
-        fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        from ayllu_core.cli.doctor import held
+    from ayllu_core.coordination.ownership import exclusive
 
-        if held(store.path.with_suffix(".recovery")):
-            parser.error("Recovery supervisor owns this mission")
+    with exclusive(store.path, "guardian"):
         with store.transaction() as selected:
             if selected["project"] != str(repo):
                 parser.error("Mission checkout changed while starting Guardian")
