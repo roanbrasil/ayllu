@@ -9,6 +9,7 @@ Type=simple
 WorkingDirectory=%h/ayllu
 ExecStart=/bin/bash %h/ayllu/.state/start-guardian
 Restart=on-failure
+RestartPreventExitStatus=73
 RestartSec=30
 TimeoutStopSec=30
 KillMode=control-group

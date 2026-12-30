@@ -951,3 +951,29 @@ be accessed, the configured client defers the probe.
 This coordinates processes sharing the same local state directory. Separate
 hosts and independent checkouts have separate windows. Sharing a window
 never transfers a task, a vote or access rights between rooms.
+
+## Guardian ownership and safe handoff (#142)
+
+Run `./ayllu doctor --thread chaski-lab` and inspect
+`supervisor.guardian_owner`, or select the coordinator in Mission Control.
+The mode indicates which supervisor holds the mission lock. Both the
+standard Guardian and branch recovery use the same startup lock.
+Older Guardians remain visible through their mode-specific locks.
+
+1. Keep the current owner if it is healthy. A competing launch exits with
+   status 73. The repository's systemd unit excludes this status from
+   automatic restarts. Existing installations must adopt the updated unit
+   or set `RestartPreventExitStatus=73` in a service override.
+2. Before a planned handoff, allow active checks to finish. For a user
+   service, confirm the displayed unit with `systemctl --user status
+   ayllu-guardian.service` and stop that unit. For a foreground launch,
+   confirm its terminal and press Ctrl+C there.
+3. Wait for the doctor to show `guardian_owner` as null. Start exactly one
+   replacement. For the installed user service use
+   `systemctl --user start ayllu-guardian.service`. Check ownership again
+   and verify the validation worker and heartbeat separately.
+
+Linux process namespaces can hide the holder's PID or service identity.
+An unknown owner still holds the lock. Inspect from the host before taking
+action. Never delete lock files or terminate a process based on a saved PID.
+The diagnostic does not stop services or read process command lines.
