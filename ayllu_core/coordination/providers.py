@@ -1,5 +1,6 @@
-"""Mission-local cooldowns for unavailable CLIs. Never store provider output."""
+"""Local and shared cooldowns for unavailable CLIs. Never store provider output."""
 
+from . import shared_probe
 from .goals import REVIEWERS, log
 
 TRANSIENT = {"ReconnectTimeout", "ProviderUnavailable", "QuotaExhausted", "RateLimited"}
@@ -17,16 +18,27 @@ COOLDOWNS = {
 def reserve_probe(g, role, now):
     """Called under the mission lock, after selecting a real client operation."""
     entry = g.get("client_access", {}).get(role, {})
-    if entry.get("reset_at") and not locked_out(g, role, now):
-        entry["probe_until"] = now + 300
+    if local_lock(entry, now):
+        return False
+    reason, _ = shared_probe.exchange(shared_probe.account(g, role), now, "reserve")
+    if reason:
+        return False
+    if entry.get("reset_at"):
+        entry["probe_until"] = now + shared_probe.WINDOW
+    return True
+
+
+def local_lock(entry, now):
+    if max(entry.get("until", 0), entry.get("probe_until", 0)) > now:
+        return entry.get("error")
+    return None
 
 
 def locked_out(g, role, now):
     entry = g.get("client_access", {}).get(role, {})
     return (
-        entry.get("error")
-        if max(entry.get("until", 0), entry.get("probe_until", 0)) > now
-        else None
+        local_lock(entry, now)
+        or shared_probe.exchange(shared_probe.account(g, role), now)[0]
     )
 
 
@@ -76,11 +88,20 @@ def failed(g, role, reason, now, *, reset_at=None):
         and now < reset_at <= now + MAX_DELAY
     ):
         table[role].update(until=reset_at, reset_at=reset_at)
+    if reason in shared_probe.SHARED:
+        shared_probe.exchange(
+            shared_probe.account(g, role),
+            now,
+            "failed",
+            error=reason,
+            until=table[role]["until"],
+        )
     log(g, "chair", "access_required", role, reason)
     g["pending"][-1].update(target="operator")
 
 
 def recovered(g, role, started):
+    shared_probe.exchange(shared_probe.account(g, role), started, "success")
     entry = g.get("client_access", {}).get(role)
     if entry and entry.get("since", 0) <= started:
         del g["client_access"][role]

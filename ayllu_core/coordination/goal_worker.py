@@ -168,7 +168,10 @@ def run_turn(team, store, auto):
         from .providers import reserve_probe
 
         started_at = time.time()
-        reserve_probe(g, agent, started_at)
+        if not reserve_probe(g, agent, started_at):
+            if ticket:
+                del g["token_budget"]["pending"][ticket]
+            return
         epoch = g["round"]
         count = g["attempts"].get(agent, {}).get("count", 0) + 1
         token = uuid.uuid4().hex

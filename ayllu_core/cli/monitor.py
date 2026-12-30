@@ -193,8 +193,9 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
             if held(store.path.with_suffix(".recovery")):
                 services.update(guardian=True, watch=True)
             agents = {}
+            from ayllu_core.coordination import shared_probe
             from ayllu_core.coordination.assignments import responsibilities
-            from ayllu_core.coordination.providers import COOLDOWNS, locked_out
+            from ayllu_core.coordination.providers import COOLDOWNS, local_lock
             from ayllu_core.coordination.reconnect_scope import access
 
             for role in REVIEWERS:
@@ -209,7 +210,12 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                     else "unknown"
                 )
                 provider = g.get("client_access", {}).get(role, {})
-                issue = locked_out(g, role, now) or g["errors"].get(role)
+                shared_error, shared_until = shared_probe.exchange(
+                    shared_probe.account(g, role), now
+                )
+                issue = (
+                    local_lock(provider, now) or shared_error or g["errors"].get(role)
+                )
                 capability = access(g, role)
                 recovery = g.get("reconnect", {}).get(role, {}).get("status")
                 if capability == "stale" or recovery in (
@@ -235,12 +241,15 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                     "pending": None if "ack" in h else h.get("cursor"),
                     "error": bool(issue),
                     "review_error": issue if issue in COOLDOWNS else None,
+                    "shared_cooldown": bool(shared_error),
                     "reset_at": provider.get("reset_at"),
                     "retry_after_s": max(
                         0,
                         int(
                             max(
-                                provider.get("until", 0), provider.get("probe_until", 0)
+                                provider.get("until", 0),
+                                provider.get("probe_until", 0),
+                                shared_until,
                             )
                             - now
                         ),

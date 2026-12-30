@@ -9,7 +9,7 @@ from ayllu_core.coordination.goals import REVIEWERS
 from ayllu_core.coordination.pulse import TTL
 from ayllu_core.runtime.workers import paused
 
-from .providers import locked_out, recovery_block
+from .providers import locked_out, recovery_block, reserve_probe
 
 
 def mapping(value):
@@ -94,6 +94,9 @@ def recover_clients(g, units, now=None):
             info.get("Result") == "exit-code" and info.get("ExecMainStatus") == "75"
         ):
             data["status"] = "manual_intervention"
+            continue
+        if not reserve_probe(g, role, now):
+            data["status"] = "provider_paused"
             continue
         data.update(attempt=now, status="awaiting_heartbeat")
         starts.append((role, unit))
