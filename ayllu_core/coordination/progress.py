@@ -740,6 +740,9 @@ def cycle(store, team, plan, contracts):
         )
         item = g["items"][key]
         task = item["text"]
+        from .providers import reserve_probe
+
+        reserve_probe(g, role, now)
         count_key = digest([run, key])
         g["progress_calls"][count_key] = g["progress_calls"].get(count_key, 0) + 1
         analysis_only = attempt >= 3
@@ -757,6 +760,7 @@ def cycle(store, team, plan, contracts):
             retry=now + RETRY,
             action="Planning evidence" if analysis_only else "Review running",
         )
+    reset_at = None
     try:
         result = review(
             store,
@@ -779,6 +783,7 @@ def cycle(store, team, plan, contracts):
         KeyError,
         TypeError,
     ) as exc:
+        reset_at = getattr(exc, "reset_at", None)
         result = {"verdict": "error", "reason": type(exc).__name__}
     with store.transaction() as g:
         item = g["items"].get(key, {})
@@ -811,7 +816,7 @@ def cycle(store, team, plan, contracts):
             row["attempts"] = attempt
             row.pop("retry", None)
             g["progress_pairs"].pop(pair, None)
-            failed(g, role, reason, time.time())
+            failed(g, role, reason, time.time(), reset_at=reset_at)
             if redirect(g, key, role, time.time()):
                 return "failover"
             row["awaiting_probe"] = role

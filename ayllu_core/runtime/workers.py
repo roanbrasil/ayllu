@@ -108,7 +108,12 @@ def classify_failure(agent, diagnostic):
         ),
     ):
         if any(marker in message for marker in markers):
-            raise error(agent)
+            failure = error(agent)
+            if error in (QuotaExhausted, RateLimited):
+                from .reset import reset_time
+
+                failure.reset_at = reset_time(diagnostic, time.time())
+            raise failure
 
 
 def paused(agent):

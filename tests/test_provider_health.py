@@ -92,3 +92,40 @@ class ProviderHealth(unittest.TestCase):
                 work={**job, "status": "submitted", "agent": "local"},
             )
             self.assertFalse(redirect(g, "C1", "gemini", 10))
+
+    def test_explicit_reset_formats_and_bounds(self):
+        from ayllu_core.runtime.reset import reset_time
+
+        now = 1704067200
+        for hint in [
+            '"resets_at":1704672000',
+            "X-RateLimit-Reset: 1704672000000",
+            "Retry-After: 604800",
+            '"retryDelay":"604800s"',
+            '"resetTime":"2024-01-08T00:00:00Z"',
+            "reset_at=2024-01-07T19:00:00-05:00",
+        ]:
+            self.assertEqual(reset_time(hint, now), now + 604800, hint)
+        for hint in [
+            "reset_at=2024-01-08T00:00:00",
+            "reset_at=123",
+            "Retry-After: -1",
+            "Retry-After: 9999999",
+            "retry_after=0",
+            "no metadata",
+        ]:
+            self.assertIsNone(reset_time(hint, now))
+
+    def test_weekly_reset_shared_probe(self):
+        from ayllu_core.coordination.providers import reserve_probe
+
+        g = create("/repo", "pilot", "Ship", ["test"])
+        failed(g, "gemini", "QuotaExhausted", 1, reset_at=604801)
+        self.assertEqual(locked_out(g, "gemini", 604800), "QuotaExhausted")
+        self.assertIsNone(locked_out(g, "gemini", 604801))
+        reserve_probe(g, "gemini", 604801)
+        self.assertEqual(locked_out(g, "gemini", 604802), "QuotaExhausted")
+        self.assertIsNone(locked_out(g, "gemini", 605101))
+        failed(g, "gemini", "QuotaExhausted", 605102)
+        self.assertNotIn("reset_at", g["client_access"]["gemini"])
+        self.assertEqual(g["client_access"]["gemini"]["until"], 605102 + 7200)

@@ -16,10 +16,11 @@ from ayllu_core.coordination.providers import (
     TRANSIENT,
     failed,
     recovery_block,
+    reserve_probe,
 )
 from ayllu_core.coordination.pulse import TTL
 from ayllu_core.coordination.reconnect_scope import current, scope
-from ayllu_core.runtime.workers import classify_failure
+from ayllu_core.runtime.workers import QuotaExhausted, RateLimited, classify_failure
 
 
 def reserve(g, role, now, *, manual=False):
@@ -73,6 +74,7 @@ def reserve(g, role, now, *, manual=False):
         delay = 300 if peer.get("mode") == "blocked" else TTL
     if now - previous.get("at", -TTL) < delay:
         return False
+    reserve_probe(g, role, now)
     required, item = scope(g, role)
     attempts[role] = {
         "required": required,
@@ -200,6 +202,8 @@ def checkin(role, thread, cursor, receipt):
             try:
                 classify_failure(role, err.decode(errors="replace"))
             except RuntimeError as exc:
+                if getattr(exc, "reset_at", None):
+                    raise
                 return type(exc).__name__
             return (
                 "permission_or_auth"
@@ -247,9 +251,13 @@ def tick(store, roles):
 
 
 def finish(store, role, now, cursor):
+    reset_at = None
     receipt = secrets.token_hex(8)
     try:
         status = checkin(role, store.thread, cursor, receipt)
+    except (QuotaExhausted, RateLimited) as exc:
+        status = type(exc).__name__
+        reset_at = getattr(exc, "reset_at", None)
     except FileNotFoundError:
         status = "FileNotFoundError"
     except OSError:
@@ -284,7 +292,7 @@ def finish(store, role, now, cursor):
             "permission_or_auth": "PolicyBlocked",
         }.get(status, status)
         if reason in COOLDOWNS:
-            failed(g, role, reason, time.time())
+            failed(g, role, reason, time.time(), reset_at=reset_at)
         elif status == "review_received":
             status = "limited"
             attempt.update(status=status, receipt="review_received")

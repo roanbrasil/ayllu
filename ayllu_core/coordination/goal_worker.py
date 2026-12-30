@@ -165,7 +165,10 @@ def run_turn(team, store, auto):
                 return
             available = False
             excluded.add(agent)
+        from .providers import reserve_probe
+
         started_at = time.time()
+        reserve_probe(g, agent, started_at)
         epoch = g["round"]
         count = g["attempts"].get(agent, {}).get("count", 0) + 1
         token = uuid.uuid4().hex
@@ -267,7 +270,13 @@ def run_turn(team, store, auto):
                 g["attempts"][agent]["retry_at"] = time.time() + 30 * 2 ** (count - 1)
                 from .providers import failed
 
-                failed(g, agent, type(exc).__name__, time.time())
+                failed(
+                    g,
+                    agent,
+                    type(exc).__name__,
+                    time.time(),
+                    reset_at=getattr(exc, "reset_at", None),
+                )
                 g["errors"][agent] = type(exc).__name__
                 log(g, agent, "unavailable", model, type(exc).__name__)
 
