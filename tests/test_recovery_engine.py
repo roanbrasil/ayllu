@@ -154,3 +154,16 @@ class Recovery(unittest.TestCase):
         mcp_work(self.g, "codex", "accept", "idea-a", "", "x", "checked suite")
         self.assertEqual(access(self.g, "codex"), "scoped_confirmed")
         self.assertFalse(self.g["votes"])
+
+    @patch("ayllu_core.cli.reconnect.subprocess.Popen")
+    def test_reset_reconnect(self, popen):
+        child = popen.return_value
+        child.returncode = 1
+        child.communicate.return_value = (None, b"HTTP 429\nRetry-After: 604800")
+        with patch("time.time", return_value=2000):
+            self.assertTrue(reserve(self.g, "codex", 2000))
+            finish(self.store, "codex", 2000, 1)
+        self.state.update(checked=606799)
+        self.assertFalse(reserve(self.g, "codex", 606799, manual=True))
+        self.assertTrue(reserve(self.g, "codex", 606800))
+        self.assertFalse(reserve(self.g, "codex", 606801))

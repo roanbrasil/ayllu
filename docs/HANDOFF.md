@@ -892,3 +892,31 @@ the same role can supply the proof. It does not attest to a particular
 process or grant additional permissions. A changed revision, run or jury
 round makes a previous receipt stale. A successful acceptance that rotates
 the ballot records the resulting round in the same transaction.
+
+## Provider reset windows (#138)
+
+Select an agent in Mission Control to see **Provider reset** in the
+browser's local time and **Next eligible attempt** as a relative delay.
+The coordinator checks eligibility on its next normal poll. A deadline
+does not imply that a provider restored access or that a task is ready.
+
+On quota or rate-limit failures Ayllu reads explicit metadata from the
+first 64 KiB of the diagnostic. Supported examples include Unix seconds
+in `resets_at`, milliseconds in `X-RateLimit-Reset`, an ISO timestamp with
+a UTC offset in `resetTime`, and seconds in `Retry-After` or `retryDelay`.
+When hints disagree, the latest valid future time within 31 days wins.
+Ambiguous local dates, expired values, and unsupported formats fall back
+to exponential backoff capped at 24 hours. The mission records the
+deadline and failure class without retaining the diagnostic text.
+
+The first eligible progress review, goal worker or reconnect attempt
+reserves a five-minute probe window for that role in this mission.
+A worker crash lets the window expire. Existing retry limits, budgets,
+pauses and authorization checks still apply. A read-only reconnect does
+not confirm work access. Separate missions have independent windows.
+
+Run the weekly clock fixture without contacting a provider.
+
+```sh
+python -m unittest tests.test_progress.Progress.test_weekly_reset_probe
+```

@@ -208,6 +208,7 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                     if peer
                     else "unknown"
                 )
+                provider = g.get("client_access", {}).get(role, {})
                 issue = locked_out(g, role, now) or g["errors"].get(role)
                 capability = access(g, role)
                 recovery = g.get("reconnect", {}).get(role, {}).get("status")
@@ -234,10 +235,13 @@ def install_monitor(app, store, team, port, reconnect_clients=()):
                     "pending": None if "ack" in h else h.get("cursor"),
                     "error": bool(issue),
                     "review_error": issue if issue in COOLDOWNS else None,
+                    "reset_at": provider.get("reset_at"),
                     "retry_after_s": max(
                         0,
                         int(
-                            g.get("client_access", {}).get(role, {}).get("until", 0)
+                            max(
+                                provider.get("until", 0), provider.get("probe_until", 0)
+                            )
                             - now
                         ),
                     ),

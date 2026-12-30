@@ -14,9 +14,20 @@ COOLDOWNS = {
 }
 
 
+def reserve_probe(g, role, now):
+    """Called under the mission lock, after selecting a real client operation."""
+    entry = g.get("client_access", {}).get(role, {})
+    if entry.get("reset_at") and not locked_out(g, role, now):
+        entry["probe_until"] = now + 300
+
+
 def locked_out(g, role, now):
     entry = g.get("client_access", {}).get(role, {})
-    return entry.get("error") if entry.get("until", 0) > now else None
+    return (
+        entry.get("error")
+        if max(entry.get("until", 0), entry.get("probe_until", 0)) > now
+        else None
+    )
 
 
 def recovery_block(g, role, now):
@@ -39,8 +50,13 @@ def recovery_block(g, role, now):
     return error
 
 
-def failed(g, role, reason, now):
-    if reason not in COOLDOWNS or locked_out(g, role, now):
+def failed(g, role, reason, now, *, reset_at=None):
+    from ayllu_core.runtime.reset import MAX_DELAY
+
+    if (
+        reason not in COOLDOWNS
+        or g.get("client_access", {}).get(role, {}).get("until", 0) > now
+    ):
         return
     table = g.setdefault("client_access", {})
     old = table.get(role, {})
@@ -54,6 +70,12 @@ def failed(g, role, reason, now):
         "until": now + delay,
         "failures": failures,
     }
+    if (
+        reason in ("QuotaExhausted", "RateLimited")
+        and type(reset_at) in (int, float)
+        and now < reset_at <= now + MAX_DELAY
+    ):
+        table[role].update(until=reset_at, reset_at=reset_at)
     log(g, "chair", "access_required", role, reason)
     g["pending"][-1].update(target="operator")
 

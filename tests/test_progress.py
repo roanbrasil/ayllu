@@ -402,3 +402,43 @@ class Progress(unittest.TestCase):
         with patch("time.time", return_value=13601):
             self.assertEqual(self.tick(), "accepted")
         self.assertEqual(review.call_count, 2)
+
+    @patch("ayllu_core.coordination.progress.review")
+    def test_weekly_reset_probe(self, review):
+        from ayllu_core.runtime.workers import QuotaExhausted, decode
+
+        self.g["items"]["C2"]["agent"] = "claude"
+        start = 1704067200
+        reset = start + 604800
+        with (
+            patch("time.time", return_value=start),
+            self.assertRaises(QuotaExhausted) as caught,
+        ):
+            decode(
+                "codex",
+                json.dumps(
+                    {
+                        "type": "turn.failed",
+                        "error": {
+                            "code": "usage_limit_reached",
+                            "resets_at": reset,
+                            "message": "private diagnostic",
+                        },
+                    }
+                ),
+            )
+        review.side_effect = [
+            caught.exception,
+            {"verdict": "accept", "test": "proof", "reason": "Passed proof test"},
+        ]
+        with patch("time.time", return_value=start):
+            self.assertEqual(self.tick(), "access_required")
+        self.assertNotIn("private diagnostic", json.dumps(self.g))
+        for delta in (3601, 86401, 604799):
+            with patch("time.time", return_value=start + delta):
+                self.tick()
+        self.assertEqual(review.call_count, 1)
+        with patch("time.time", return_value=reset):
+            self.assertEqual(self.tick(), "accepted")
+            self.tick()
+        self.assertEqual(review.call_count, 2)
