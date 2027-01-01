@@ -17,6 +17,10 @@ from ayllu_core.evaluation.evidence import Evidence
 from ayllu_core.runtime.team import Team
 
 
+class NotStarted(TimeoutError):
+    """The deadline passed before the agent took the call."""
+
+
 def recall(team, query, limit=3):
     notes = [e for e in team.history() if e["kind"] == "memory"][-50:]
     if not notes:
@@ -254,7 +258,10 @@ def _round(team, config, cp, invoke, store):
         return finish("no_bids")
     counts = cp.data.get("requirements", {})
     ranked = sorted(bids, key=lambda bid: (bid[0], counts.get(bid[1], 0), bid[1]))
-    for index, (_, agent) in enumerate(ranked[:2]):
+    started = 0
+    for index, (_, agent) in enumerate(ranked):
+        if started == 2:
+            break
         attempt = index + 1
         emit("reaward" if index else "award", agent)
         try:
@@ -273,12 +280,17 @@ def _round(team, config, cp, invoke, store):
                 or len(artifact) > 12000
             ):
                 raise ValueError("Invalid artifact")
+        except NotStarted:
+            emit("worker_not_started", "The call expired in the queue", agent)
+            continue
         except (ValueError, KeyError, OSError) as err:
+            started += 1
             emit("worker_failed", type(err).__name__, agent)
             store.save(
                 contract + ":" + agent, kind, agent, "adapter", False, None, replay=True
             )
             continue
+        started += 1
         emit("artifact", artifact, agent)
         for reviewer, spec in agents.items():
             if reviewer == agent or kind not in spec.get("reviews", []):
@@ -317,7 +329,7 @@ def _round(team, config, cp, invoke, store):
                 f"{kind}: {description} | Accepted by {acceptance}. Worker: {agent}.",
             )
             return finish("accepted", agent, artifact)
-    return finish("exhausted")
+    return finish("exhausted" if started else "not_started")
 
 
 def main():

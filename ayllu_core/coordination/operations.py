@@ -3,7 +3,6 @@
 import json
 import os
 import re
-import signal
 import subprocess
 import tempfile
 import time
@@ -14,6 +13,7 @@ import httpx
 
 from ayllu_core.collaboration.workspace import changes, git
 from ayllu_core.coordination.goals import REVIEWERS, digest, log_digests, view
+from ayllu_core.runtime.process import run_group
 from ayllu_core.runtime.team import MODEL
 
 
@@ -118,24 +118,10 @@ def choose(names):
 def check(root, cmd, timeout, log):
     with log.open("wb") as out:
         try:
-            child = subprocess.Popen(
-                cmd,
-                cwd=root,
-                stdin=subprocess.DEVNULL,
-                stdout=out,
-                stderr=subprocess.STDOUT,
-                start_new_session=True,
-            )
+            return "passed" if run_group(cmd, root, out, timeout) == 0 else "failed"
         except OSError:
             return "blocked"
-        try:
-            return "passed" if child.wait(timeout) == 0 else "failed"
         except subprocess.TimeoutExpired:
-            try:
-                os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            child.wait()
             return "timeout"
 
 

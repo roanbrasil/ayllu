@@ -8,12 +8,27 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import PoolTimeout
 
 from ayllu_core.coordination.cluster import TTL, Cluster, LostLease, connect, presence
-from ayllu_core.coordination.market import _round, exchange
+from ayllu_core.coordination.market import NotStarted, _round, exchange
 from ayllu_core.coordination.recovery import Checkpoint
 
 
 class Uncertain(RuntimeError):
     pass
+
+
+def failure(request, exc):
+    state = "uncertain" if request.get("stage") == "execute" else "error"
+    return state, {"error": type(exc).__name__}
+
+
+def answer(cluster, call, state, reply):
+    cluster.query(
+        """WITH scope AS (SELECT %s::text r) UPDATE ay_calls SET status=%s,reply=%s
+        FROM scope WHERE room=scope.r AND id=%s AND status='executing'""",
+        state,
+        Jsonb(reply),
+        call,
+    )
 
 
 def serve_agent(cluster, name, spec):
@@ -43,16 +58,13 @@ def serve_agent(cluster, name, spec):
                     raise ValueError("Unexpected request")
                 reply = exchange(spec["command"], req, float(row["seconds"]))
                 state = "done"
-            except (ValueError, OSError, KeyError) as exc:
-                state = "uncertain" if req.get("stage") == "execute" else "error"
-                reply = {"error": type(exc).__name__}
-            cluster.query(
-                """WITH scope AS (SELECT %s::text r) UPDATE ay_calls SET status=%s,reply=%s
-               FROM scope WHERE room=scope.r AND id=%s AND status='executing'""",
-                state,
-                Jsonb(reply),
-                row["id"],
-            )
+            except (ValueError, OSError, KeyError, RecursionError) as exc:
+                state, reply = failure(req, exc)
+            try:
+                answer(cluster, row["id"], state, reply)
+            except (psycopg.DataError, psycopg.errors.StatementTooComplex) as exc:
+                # Python accepts JSON that jsonb refuses, such as NaN or \u0000.
+                answer(cluster, row["id"], *failure(req, exc))
 
 
 class DistributedCheckpoint(Checkpoint):
@@ -120,6 +132,16 @@ class DistributedCheckpoint(Checkpoint):
                 and request["stage"] == "execute"
             ):
                 raise Uncertain(self.job)
+            if row["status"] == "queued" and row["expired"]:
+                # The agent may have taken the call since the read above.
+                self.cluster.query(
+                    """UPDATE ay_calls SET status='expired' WHERE room=%s AND id=%s
+                    AND status='queued' AND deadline<=now()""",
+                    key,
+                )
+                continue
+            if row["status"] == "expired":
+                raise NotStarted("The call expired in the queue")
             if row["status"] == "error" or row["expired"]:
                 raise TimeoutError("No valid response")
             self.stop.wait(0.2)

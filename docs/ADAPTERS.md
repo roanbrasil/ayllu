@@ -35,7 +35,7 @@ Create a task kind for each acceptance contract. Add it to an agent's skills to 
 
 The manager waits for all bids or per-process timeouts. It scores each bidder using (two times confidence plus verified passes) divided by (two plus attempts). Ties use the agent ID. Scores are local to a broker, room, task kind and agent ID. Use a new ID after changing a worker substantially.
 
-A worker failure or negative verdict permits one retry with the next highest bidder. Verifier failure stops the round without penalizing the worker. Reviews are advisory. A failed reviewer cannot approve or veto a contract. Use this flow for proposals or idempotent actions only. A timeout cannot roll back an external side effect. After a restart, recover the original contract by ID from the local journal.
+A worker failure or negative verdict permits one retry with the next highest bidder. In a distributed team, a call that expires before the agent takes it is not a failure. It does not change the score or use the retry, and the next bidder gets the job. The result is `not_started` when no bidder took the job. Verifier failure stops the round without penalizing the worker. Reviews are advisory. A failed reviewer cannot approve or veto a contract. Use this flow for proposals or idempotent actions only. A timeout cannot roll back an external side effect. After a restart, recover the original contract by ID from the local journal.
 
 ## Resume an interrupted contract
 

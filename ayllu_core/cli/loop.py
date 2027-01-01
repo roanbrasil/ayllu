@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from ayllu_core.cli.qwen import tool
 from ayllu_core.collaboration.listener import valid_thread
 from ayllu_core.collaboration.memory import rank_verified
 from ayllu_core.collaboration.workspace import git
+from ayllu_core.runtime.process import run_group
 from ayllu_core.runtime.team import ROOT, STATE
 
 
@@ -87,19 +89,11 @@ def accept(state, row, thread):
         state["publish"] = True
 
 
-def check(repo, job, path):
+def check(repo, job, path, stop=None):
     try:
         with path.open("wb") as log:
-            proc = subprocess.run(
-                job["check"],
-                cwd=repo,
-                stdin=subprocess.DEVNULL,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-                timeout=job.get("timeout", 180),
-                check=False,
-            )
-        return "passed" if proc.returncode == 0 else "failed"
+            code = run_group(job["check"], repo, log, job.get("timeout", 180), stop)
+        return "passed" if code == 0 else "failed"
     except (OSError, subprocess.TimeoutExpired):
         return "blocked"
 
@@ -123,8 +117,9 @@ async def receive(client, args, store, state):
 
 
 async def verifying(client, args, store, state, job, key):
+    stop = threading.Event()
     work = asyncio.create_task(
-        asyncio.to_thread(check, args.repo, job, store.parent / (key + ".log"))
+        asyncio.to_thread(check, args.repo, job, store.parent / (key + ".log"), stop)
     )
     try:
         while not work.done():
@@ -132,6 +127,8 @@ async def verifying(client, args, store, state, job, key):
             if not work.done():
                 await receive(client, args, store, state)
     finally:
+        # Only a cancelled or failed watcher gets here with a check still running.
+        stop.set()
         await work
     return work.result()
 
@@ -240,18 +237,23 @@ async def watch(args, store, jobs):
 
 
 async def supervised(args, store, jobs):
-    """Close the MCP transport before terminating a managed client."""
+    """Stop a running check and close the MCP transport before exiting."""
     import signal
 
     task = asyncio.create_task(watch(args, store, jobs))
     loop = asyncio.get_running_loop()
-    loop.add_signal_handler(signal.SIGTERM, task.cancel)
+    signals = [signal.SIGTERM]
+    if signal.getsignal(signal.SIGHUP) != signal.SIG_IGN:  # Respect nohup.
+        signals.append(signal.SIGHUP)
+    for number in signals:
+        loop.add_signal_handler(number, task.cancel)
     try:
         await task
     except asyncio.CancelledError:
         return
     finally:
-        loop.remove_signal_handler(signal.SIGTERM)
+        for number in signals:
+            loop.remove_signal_handler(number)
 
 
 def main():
@@ -297,8 +299,7 @@ def main():
     with (folder / "lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         print("State", folder, flush=True)
-        runner = supervised if args.supervised else watch
-        asyncio.run(runner(args, folder / "state.json", jobs))
+        asyncio.run(supervised(args, folder / "state.json", jobs))
 
 
 if __name__ == "__main__":

@@ -3,10 +3,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from ayllu_core.coordination.market import exchange, run
-from ayllu_core.coordination.recovery import Journal
+from ayllu_core.coordination.market import NotStarted, exchange, run
+from ayllu_core.coordination.recovery import Checkpoint, Journal
 
 CONFIG = {
     "agents": {
@@ -76,6 +76,47 @@ class MarketTests(unittest.TestCase):
                 self.assertNotIn("payload", msg)
             if msg["stage"] == "review":
                 self.assertNotEqual(a, "b")
+
+    def test_expired_in_queue_is_not_an_attempt(self):
+        agents = {
+            name: {"command": [name], "skills": ["test"]} for name in ("a", "b", "c")
+        }
+
+        def round_with(outcomes):
+            self.db.save.reset_mock()
+            self.team.bus.send.reset_mock()
+
+            def adapter(cmd, msg, timeout):
+                if msg["stage"] == "execute" and outcomes[cmd[0]]:
+                    raise outcomes[cmd[0]]
+                return {
+                    "decision": "bid",
+                    "confidence": 0.8,
+                    "artifact": "ok",
+                    "passed": True,
+                }
+
+            config = {"agents": agents, "verifier": ["test"]}
+            # A distributed checkpoint runs the call without the local journal.
+            with patch.object(Checkpoint, "execute", lambda self, agent, call: call()):
+                result = run(self.team, config, TASK, adapter, self.db, self.journal)
+            stages = [c.args[2] for c in self.team.bus.send.call_args_list]
+            return result, [c.args[2:5:2] for c in self.db.save.call_args_list], stages
+
+        late, broken = NotStarted("queue"), ValueError("adapter")
+        result, scores, stages = round_with({"a": late, "b": broken, "c": None})
+        self.assertEqual((result["status"], result["worker"]), ("accepted", "c"))
+        self.assertEqual(scores, [("b", False), ("c", True)])
+        self.assertEqual(stages.count("worker_not_started"), 1)
+        self.assertEqual(stages.count("worker_failed"), 1)
+
+        result, scores, _ = round_with({"a": broken, "b": broken, "c": None})
+        self.assertEqual(result["status"], "exhausted")
+        self.assertEqual(scores, [("a", False), ("b", False)])
+
+        result, scores, _ = round_with(dict.fromkeys("abc", late))
+        self.assertEqual(result["status"], "not_started")
+        self.assertEqual(scores, [])
 
     def test_invalid_bids(self):
         for value in [1.1, True, "0.9", float("nan")]:
