@@ -30,7 +30,7 @@ def stop(child):
         try:
             child.wait(15)
         except subprocess.TimeoutExpired:
-            # A supervised loop owns a new session, including its check subprocesses.
+            # A supervised loop owns a new session. It ends its own check on SIGTERM.
             try:
                 os.killpg(child.pid, signal.SIGKILL)
             except ProcessLookupError:
